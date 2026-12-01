@@ -7,75 +7,31 @@ use Carbon\CarbonImmutable;
 use Chronicle\Process\Chronicle;
 use Chronicle\Process\Contracts\Payload;
 use Chronicle\Process\Data\ArrayPayload;
-use Chronicle\Process\Data\CommonScalarPayload;
-use Chronicle\Process\Data\ExceptionPayload;
-use Chronicle\Process\Data\ProcessHandle;
 use Chronicle\Process\Enums\EntryType;
 use Chronicle\Process\Enums\ExecutionOutcome;
 use Chronicle\Process\Executor;
 use Chronicle\Process\Models\JournalEntry;
 use Chronicle\Process\Models\ProcessInstance;
+use Chronicle\Process\Scheduler;
 use Chronicle\Process\Steps;
 use Chronicle\Process\Steps\Step;
 use Chronicle\Process\Tests\Fixtures\ExecutorProcess;
 use Chronicle\Process\Tests\Fixtures\LaunchPayload;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon as LaravelCarbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Ramsey\Uuid\UuidInterface;
 
 use function Pest\Laravel\travelTo;
 
+require_once __DIR__.'/../Support/ExecutorFixtures.php';
+
 beforeEach(function (): void {
     travelTo(Carbon::parse('2026-11-06 12:00:00'));
 });
-
-/**
- * @param  Closure(Payload): mixed  $handler
- * @param  array<string, mixed>|Payload  $payload
- */
-function launchExecutorProcess(Closure $handler, Payload|array $payload = []): ProcessHandle
-{
-    $chronicle = (new Chronicle())
-        ->registerProcess(ExecutorProcess::class)
-        ->registerPayload(LaunchPayload::class)
-        ->registerPayload(CommonScalarPayload::class)
-        ->registerPayload(ExceptionPayload::class)
-        ->registerPayload(ArrayPayload::class);
-
-    app()->instance(Chronicle::class, $chronicle);
-    app()->bind(ExecutorProcess::class, fn(): ExecutorProcess => new ExecutorProcess($handler));
-
-    return $chronicle->launch(ExecutorProcess::class, $payload, 'executor-key');
-}
-
-/**
- * Incoming signals identify their name through step_key.
- *
- * @param  array<string, mixed>  $payload
- */
-function recordExecutorSignal(ProcessHandle $handle, string $name, array $payload = []): JournalEntry
-{
-    return JournalEntry::query()->create([
-        'process_instance_id' => $handle->id(),
-        'entry_type' => 'signal',
-        'step_key' => $name,
-        'sequence' => null,
-        'payload_type' => ArrayPayload::make($payload)->type(),
-        'payload' => $payload,
-    ]);
-}
-
-function createExecutorEffectsTable(): void
-{
-    Schema::create('executor_effects', function (Blueprint $table): void {
-        $table->string('name')->primary();
-    });
-}
 
 it('claims a pending instance and records an activity using the deserialized launch payload', function (Payload|array $payload, string $payloadClass, array $expected): void {
     $observed = null;
@@ -559,8 +515,8 @@ it('fails replay when the next step key or type changes', function (Step $replac
         ->and($instance->active)->toBeTrue()
         ->and($instance->claim_token)->toBeNull()
         ->and($instance->claim_expires_at)->toBeNull()
-        ->and(JournalEntry::query()->where('entry_type', 'process_error')->count())->toBe(1)
-        ->and(JournalEntry::query()->where('entry_type', '!=', 'process_error')->orderBy('sequence')->get()->map->getRawOriginal()->all())
+        ->and(JournalEntry::query()->where('entry_type', EntryType::ProcessFailure)->count())->toBe(1)
+        ->and(JournalEntry::query()->where('entry_type', '!=', EntryType::ProcessFailure)->orderBy('sequence')->get()->map->getRawOriginal()->all())
         ->toBe($original);
 })->with([
     'step key' => fn(): Step => Steps::activity('renamed', fn(): never => throw new LogicException('Must not execute')),
@@ -594,10 +550,11 @@ it('fails replay when a process returns before consuming its recorded steps', fu
         ->and($instance->result)->toBeNull()
         ->and($instance->claim_token)->toBeNull()
         ->and($instance->claim_expires_at)->toBeNull()
-        ->and(JournalEntry::query()->where('entry_type', 'process_error')->count())->toBe(1);
+        ->and(JournalEntry::query()->where('entry_type', EntryType::ProcessFailure)->count())->toBe(1);
 });
 
 it('preserves successful activities and rolls back the failed activity before operator recovery', function (string $exceptionClass): void {
+    Queue::fake();
     createExecutorEffectsTable();
     $firstCalls = 0;
     $secondCalls = 0;
@@ -641,8 +598,13 @@ it('preserves successful activities and rolls back the failed activity before op
     expect($error->step_key)->toBe('second')
         ->and(json_encode($error->payload, JSON_THROW_ON_ERROR))->toContain('Activity failed');
 
+    $failure = JournalEntry::query()->where('entry_type', EntryType::ActivityFailed)->sole();
+    expect($failure->step_key)->toBe('second')
+        ->and($failure->sequence)->toBe(2);
+
     $shouldFail = false;
-    $instance->update(['status' => 'pending']);
+    app(Chronicle::class)->resume($handle->id());
+    expect(app(Scheduler::class)->dispatchEligibleProcesses())->toBe(1);
 
     app(Executor::class)->execute($handle);
 
@@ -653,9 +615,10 @@ it('preserves successful activities and rolls back the failed activity before op
         ->and(DB::table('executor_effects')->orderBy('name')->pluck('name')->all())->toBe(['first', 'second'])
         ->and(JournalEntry::query()->where('entry_type', 'activity')->where('step_key', 'first')->sole()->id)->toBe($first->id)
         ->and($error->fresh()->getRawOriginal())->toBe($original);
-})->with(['exception' => [RuntimeException::class], 'PHP error' => [TypeError::class]]);
+})->with(['exception' => [RuntimeException::class], 'PHP error' => [TypeError::class]])->group('retry-resume');
 
-it('records process errors outside activities and ignores those informational entries on recovery', function (): void {
+it('resumes a process that failed after its last activity and returns its saved result', function (): void {
+    Queue::fake();
     $calls = 0;
     $shouldFail = true;
     $handle = launchExecutorProcess(function (Payload $input) use (&$calls, &$shouldFail): Generator {
@@ -682,20 +645,23 @@ it('records process errors outside activities and ignores those informational en
         ->and($instance->claim_expires_at)->toBeNull()
         ->and(JournalEntry::query()->where('entry_type', 'activity')->count())->toBe(1);
 
-    $error = JournalEntry::query()->where('entry_type', 'process_error')->sole();
+    $failure = JournalEntry::query()->where('entry_type', EntryType::ProcessFailure)->sole();
 
-    expect(json_encode($error->payload, JSON_THROW_ON_ERROR))->toContain('Process body failed');
+    expect($failure->step_key)->toBe('first')
+        ->and($failure->sequence)->toBe(1)
+        ->and(json_encode($failure->payload, JSON_THROW_ON_ERROR))->toContain('Process body failed');
 
     $shouldFail = false;
-    $instance->update(['status' => 'pending']);
+    app(Chronicle::class)->resume($handle->id());
+    expect(app(Scheduler::class)->dispatchEligibleProcesses())->toBe(1);
 
     app(Executor::class)->execute($handle);
 
     expect($instance->fresh()->status)->toBe('completed')
         ->and($instance->fresh()->result)->toBe(['first' => true])
         ->and($calls)->toBe(1)
-        ->and(JournalEntry::query()->where('entry_type', 'process_error')->count())->toBe(1);
-});
+        ->and(JournalEntry::query()->where('entry_type', EntryType::ProcessFailure)->count())->toBe(1);
+})->group('retry-resume');
 
 it('rolls back activity writes when the returned value cannot be serialized', function (): void {
     createExecutorEffectsTable();
@@ -724,7 +690,7 @@ it('rolls back activity writes when the returned value cannot be serialized', fu
         ->and($instance->claim_expires_at)->toBeNull()
         ->and(DB::table('executor_effects')->count())->toBe(0)
         ->and(JournalEntry::query()->where('entry_type', 'activity')->count())->toBe(0)
-        ->and(JournalEntry::query()->whereIn('entry_type', ['activity_error', 'process_error'])->count())->toBe(1);
+        ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityError)->count())->toBe(1);
 });
 
 it('rolls back activity writes when inserting its success entry fails', function (): void {
@@ -756,7 +722,7 @@ it('rolls back activity writes when inserting its success entry fails', function
         ->and($instance->claim_expires_at)->toBeNull()
         ->and(DB::table('executor_effects')->count())->toBe(0)
         ->and(JournalEntry::query()->where('entry_type', 'activity')->count())->toBe(0)
-        ->and(JournalEntry::query()->whereIn('entry_type', ['activity_error', 'process_error'])->count())->toBe(1);
+        ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityError)->count())->toBe(1);
 });
 
 it('marks the instance failed after the execution transaction rolls back', function (): void {
@@ -774,7 +740,7 @@ it('marks the instance failed after the execution transaction rolls back', funct
     DB::unprepared(<<<'SQL'
         CREATE TRIGGER reject_executor_error
         BEFORE INSERT ON process_journal_entry
-        WHEN NEW.entry_type IN ('activity_error', 'process_error')
+        WHEN NEW.entry_type IN ('activity_error', 'process_failure')
         BEGIN
             SELECT RAISE(ABORT, 'Error journal unavailable');
         END
@@ -798,7 +764,7 @@ it('logs the exception that escapes the execution transaction', function (): voi
     DB::unprepared(<<<'SQL'
         CREATE TRIGGER reject_executor_process_error
         BEFORE INSERT ON process_journal_entry
-        WHEN NEW.entry_type = 'process_error'
+        WHEN NEW.entry_type = 'process_failure'
         BEGIN
             SELECT RAISE(ABORT, 'Error journal unavailable');
         END
