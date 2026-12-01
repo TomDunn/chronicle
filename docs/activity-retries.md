@@ -21,11 +21,11 @@ final class SomeProcess implements Process
                 // You can have your activity categorize its own exceptions by throwing
                 // exceptions that implement the HasRetryStatus contract.
 
-                // Alternatively you can use the retriableExceptions[] list to enumerate
+                // Alternatively you can use the retryableExceptions list to enumerate
                 // which exceptions can be retried.
             },
         )->retryPolicy(
-            maxAttempts: 4 // 1 initial attempt + 3 retries.
+            maxAttempts: 4, // 1 initial attempt + 3 retries.
             // the number of millis after a failed attempt before the next attempt 
             backOffMillis: [1000, 5000, 25_000] ,
             retryableExceptions: [SomeException::class],
@@ -63,14 +63,20 @@ The following is an example of what the entry table could look like. The explana
 
 ### During Execute (non-replay)
 
-Precedence for determining if the exception can be retried:
+Precedence for determining if an exception thrown by the activity callback can be retried:
  - If the exception thrown by the activity implements the HasRetryStatus interface, then ```isRetryable()``` on the exception will be used.
- - Else if ```retryableExceptions``` is populated, check if the thrown exception is in it.
+ - Else if ```retryableExceptions``` is populated, check if the thrown exception is an instance of any listed class, including subclasses.
  - Else if ```retryableExceptions``` is not populated but retryByDefault is true, then retry
  - Else, do not retry
  - Note: a non-null, non-empty ```retryableExceptions``` and ```retryByDefault = true``` is not allowed. If detected a non-retryable chronicle exception shall be thrown.
 
-If the executor catches a retry-able exception (isRetryable() returns true), the executor must:
+Whenever a process yields an activity step, validate the retry policy:
+ - The size of backOffMillis must match maxAttempts - 1. Otherwise throw an InvalidStepException. This way the exception will surface during the processor author's automated tests, even if an exception is not thrown.
+ - If the activity has no retry policy, use `maxAttempts = 1`.
+
+An error converting an activity result is a non-retryable activity error. An error recording the result in the journal is a retryable activity error, subject to `maxAttempts`. A retry can rerun the callback, so activities with external side effects should be idempotent.
+
+If the executor encounters a retryable activity error, it must:
  - Locate the largest attempt number in the process journal where:
    - entry_type is activity_error
    - sequence matches the current activity's
@@ -86,19 +92,19 @@ If the executor catches a retry-able exception (isRetryable() returns true), the
         - Record a 'activity_failure' journal entry using the same sequence and entry key as the activity.
         - Set process status as 'failed'
         - Clear execution claims.
-If the executor catches a non-retryable exception, the executor must:
- - Record an activity_error in the process journal
+If the executor encounters a non-retryable activity error, it must:
+ - Record an activity_error in the process journal with the error details
+ - Record an activity_failure in the process journal to indicate that the process requires a resume in order to continue.
  - Set the process status to failed
  - Set suspended_until and suspended_for_signals to null
  - Set the execution claim fields to null
 
+If the process body throws outside of activity invocation, including during replay, record a `process_failure` entry with the error details and no step sequence. Set the process status to `failed` and clear the suspension and execution claim fields in the same transaction.
+
 ### During Replay
 
-- The replay entries read from the journal must include the activity_failure and process_failure entries. They must not include the ```resume``` signals.
-- A journal entry of type process_failure is expected to not match the step entry so do not fail automatically on that. If during replay a process_failure journal entry is encountered:
-    - Check for a resume signal whose consumed by field matches the process_failure entry id:
-        - If found, then allow the replay loop to continue but do not call send or next on the generator
-        - Otherwise, return execution summary of failed and ensure the process status returns to failed as well as clearing of the execution claims.
+- Include `activity_failure` in the replay entries. Exclude `process_failure` and `resume` from step replay.
+- Before calling `Process::run()`, if the latest journal entry in append order excluding `signal` and `resume` is a `process_failure`, require a `resume` whose `consumed_by` matches that failure's ID. If none exists, set the status back to `failed`, clear the execution claim fields, and return a failed execution summary. If a matching resume exists, start from the launch payload and replay normally, reusing recorded activity results.
 - An journal entry type and step entry type mismatch is ok if the step is an activity and the journal entry type is activity_failure. (ie, don't throw ReplayException)
 - If the journal entry type is activity failure and the step entry type is activity, THEN:
     - Check for a resume signal whose consumed_by field matches the current activity_failure entry id.
@@ -137,7 +143,13 @@ final class Chronicle
 ```
 
 The resume method:
+ - Starts a transaction
  - Acquires an update lock on the process instance
- - Asserts that the process is failed and the last (non-signal) journal entry is activity_failure or process_failure, and that no resume signal was consumed by that journal entry.
- - Inserts a resume journal entry with consumed_by = the last activity_failure or process_failure 
- - Set the process status to ```suspended```
+ - Finds the latest journal entry in append order, excluding `signal` and `resume`.
+ - If that entry is an `activity_failure` or `process_failure` with a matching `resume`, returns early as a duplicate before checking the process status.
+ - Asserts that the process is `failed` and the selected entry is an `activity_failure` or `process_failure`.
+ - Inserts a `resume` journal entry with `consumed_by` set to the selected failure's ID.
+ - Sets the process status to `suspended` and clears `suspended_until` and `suspended_for_signals` so the scheduler can pick it up immediately.
+ - Commits the transaction
+
+`resume($instanceId)` targets the current failure. A delayed request can resume a newer failure.
