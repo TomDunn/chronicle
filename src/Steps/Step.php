@@ -6,7 +6,7 @@ namespace Chronicle\Process\Steps;
 
 use Chronicle\Process\Enums\EntryType;
 
-abstract readonly class Step
+abstract class Step
 {
     public function __construct(
         public string $stepKey,

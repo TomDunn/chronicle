@@ -240,6 +240,7 @@ final class Executor
                                 // next attempt number. Otherwise this is attempt 1.
                                 //
                                 // wrap the callback invocation in try/catch
+                                $this->validateRetryPolicy($instance->id, $step);
                                 $activityResult = ($step->callback)();
                                 $activityResultPayload = $this->chronicle->toPayload($activityResult);
 
@@ -444,5 +445,14 @@ final class Executor
         // if a ReplayException is thrown, the instance should be marked as failed with the claim token and
         // claim expiry cleared. the process should remain active. the sys operator will need to make a fix
         // and then can flip any failed processes back to pending or suspended.
+    }
+
+    private function validateRetryPolicy(string|int $instanceId, ActivityStep $step): void
+    {
+        $invalidPolicy = fn (string $reason) => InvalidStepException::invalidRetryPolicy($instanceId, $step, $reason);
+
+        if ($step->maxAttempts - 1 !== count($step->backOffMillis)) {
+            throw $invalidPolicy('Max attempt/backoff mismatch');
+        }
     }
 }

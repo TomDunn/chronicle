@@ -67,6 +67,7 @@ describe('retry policy', function (): void {
         });
 
         $summary = app(Executor::class)->execute($handle);
+        dd($summary);
 
         expect($summary->outcome)->toBe(ExecutionOutcome::Failed)
             ->and($summary->error)->toBeInstanceOf(InvalidStepException::class)
