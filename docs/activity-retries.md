@@ -58,6 +58,16 @@ The following is an example of what the entry table could look like. The explana
 | resume          |          | - | - | Operator sends the resume signal. |
 | activity        |a2        | 4 | 1 | We start a new attempt sequence for a2 and it succeeds |
 
+Here is an example for ```process_failure```:
+
+| Entry Type      | Step Key | Sequence | Attempt| Explanation |
+| --------------- | -------- | -------- | ------ | ----------- |
+| launch          |launch    | 0        | - | records the launch payload, no change |
+| activity        |a1        | 1 | 1 | an activity succeeds|
+| process_failure |a1        | 1 | - | Something failed in the process code between activity calls. We associate process failure with the last successful step - what happened right before this process failure? |
+| resume          |          | - | - | Operator sends the resume signal. |
+| activity        |a2        | 2 | 1 | We start a new attempt sequence for a2 and it succeeds |
+
 
 ## Executor Behavior
 
@@ -88,29 +98,34 @@ If the executor catches a retry-able exception (isRetryable() returns true), the
         - Clear execution claims.
 If the executor catches a non-retryable exception, the executor must:
  - Record an activity_error in the process journal
+ - Record an activity_failure in the process journal with a step key and sequence matching the activity that we just attempted.
  - Set the process status to failed
  - Set suspended_until and suspended_for_signals to null
  - Set the execution claim fields to null
 
 ### During Replay
 
-- The replay entries read from the journal must include the activity_failure and process_failure entries. They must not include the ```resume``` signals.
-- A journal entry of type process_failure is expected to not match the step entry so do not fail automatically on that. If during replay a process_failure journal entry is encountered:
-    - Check for a resume signal whose consumed by field matches the process_failure entry id:
-        - If found, then allow the replay loop to continue but do not call send or next on the generator
-        - Otherwise, return execution summary of failed and ensure the process status returns to failed as well as clearing of the execution claims.
-- An journal entry type and step entry type mismatch is ok if the step is an activity and the journal entry type is activity_failure. (ie, don't throw ReplayException)
-- If the journal entry type is activity failure and the step entry type is activity, THEN:
-    - Check for a resume signal whose consumed_by field matches the current activity_failure entry id.
-    - If it doesn't exist, do not try to locate an unconsumed resume signal.
-    - If a resume signal is found:
-        - Allow the replay loop to continue BUT DO NOT call send or next on the generator
-        - This will allow the executor to enter the "execution" path on the next loop iteration.
-        - Since we avoided calling send() or next on the generator, the "execution" path will be able
-            to invoke the activity again. It will also move to the next sequence number.
-    - If no signal is found, then the process cannot continue, the activity retries were exhausted and
-        the operator has not indicated that the process can continue. Return ExecutionSummary of Failed and ensure
-        the process status is returned to ```failed``` as we as clearing the execution claim fields.
+In the following rules, a "matching" activity_failure or process_failure is one that has the same step key and sequence as the current
+replay entry.
+
+Additionally, ```process_failure```, ```activity_error``` do not appear in the replay entries. They will have inboxes similar to signals. ```activity_error``` must appear in the replay entries.
+
+When process code throws, record a `process_failure` with the step key and sequence of the journal entry the executor was advancing from. Use the launch entry for failures before the first yield.
+
+During replay, check the `process_failure` inbox before calling `run()` at launch and before calling `send()` for an activity, wait, or signal wait. If any matching failure has no `resume` entry whose `consumed_by` equals that failure's ID, set the instance status to `failed`, clear its execution claims, and return an execution summary with outcome `Failed`. Otherwise, continue normal replay.
+
+ - When the next replay entry is a ```activity_failure```:
+    - Assert that the yielded activity's step key matches the activity failure's - throw a Replay Exception otherwise.
+    - Look ahead for a resume whose consumed by matches the activity_failure replay entry's id.
+        - If found:
+            - Allow the replay loop to continue BUT DO NOT call send or next on the generator
+            - This will allow the executor to enter the "execution" path on the next loop iteration.
+            - Since we avoided calling send() or next on the generator, the "execution" path will be able
+                to invoke the activity again. It will also move to the next sequence number.
+        - Otherwise:
+            - We must not continue - resume the process has not been authorized by the operator.
+            - Ensure the process status is failed and clear the execution claims.
+            - Return execution summary of failed.
 
 ### Scheduler Behavior
 
@@ -141,3 +156,4 @@ The resume method:
  - Asserts that the process is failed and the last (non-signal) journal entry is activity_failure or process_failure, and that no resume signal was consumed by that journal entry.
  - Inserts a resume journal entry with consumed_by = the last activity_failure or process_failure 
  - Set the process status to ```suspended```
+ - Unset the suspended_until and suspended_for_signals fields.
