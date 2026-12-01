@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('process_instance', function (Blueprint $table) {
@@ -22,7 +23,7 @@ return new class extends Migration {
             $table->timestamp('claim_expires_at')->nullable(true);
             $table->jsonb('document');
             $table->jsonb('result')->nullable(true);
-            $table->timestamp('suspended_until')->nullable(true);
+            $table->timestamp('suspended_until', precision: 3)->nullable(true);
             $table->json('suspended_for_signals')->nullable(true);
             $table->timestamps();
         });

@@ -7,6 +7,9 @@ Error handling is a first class concern in Chronicle. Chronicle processes can au
 
 Chronicle also provides a way to resume failed processes.
 
+### Notes
+ - At this time, sub-second scheduling is not a primary goal for Chronicle. ```suspended_until``` timestamp supports milliseconds. The scheduler does not run on sub-second intervals though.
+
 ## Process API
 
 ```php
@@ -81,10 +84,14 @@ Precedence for determining if an exception thrown by the activity callback can b
  - Note: a non-null, non-empty ```retryableExceptions``` and ```retryByDefault = true``` is not allowed. If detected a non-retryable chronicle exception shall be thrown.
 
 Whenever a process yields an activity step, validate the retry policy:
+ - `backOffMillis` must be a zero-indexed list of non-negative integers.
+ - Has a non-negative integer for jitterMillis.
  - The size of backOffMillis must match maxAttempts - 1. Otherwise throw an InvalidStepException. This way the exception will surface during the processor author's automated tests, even if an exception is not thrown.
  - If the activity has no retry policy, use `maxAttempts = 1`.
 
-An error converting an activity result is a non-retryable activity error. An error recording the result in the journal is a retryable activity error, subject to `maxAttempts`. A retry can rerun the callback, so activities with external side effects should be idempotent.
+Run the activity callback, result conversion and serialization, and success journal insert in one database savepoint. If any of these operations fails, roll back the savepoint before recording `activity_error` and updating the process state. This rolls back activity writes made on Chronicle's database connection.
+
+An error converting an activity result is a non-retryable activity error. An error recording the result in the journal is a retryable activity error, subject to `maxAttempts`. Automatic retries and operator resumes can invoke the callback again. For external side effects, use an idempotency key tied to the operation and reuse it across attempts and resumes, including when the journal sequence changes.
 
 If the executor encounters a retryable activity error, it must:
  - Locate the largest attempt number in the process journal where:
@@ -96,7 +103,10 @@ If the executor encounters a retryable activity error, it must:
  - If:
     - Attempt  < max attempts as defined by the activity's policy, THEN:
         - Set process status as suspended
-        - Set suspended until as now() + backOffMillis[attempt - 1] + random_in_range(0, jitterMillis)
+        - Calculate the earliest eligible dispatch time as now() + backOffMillis[attempt -1] + random_in_range(0, jitterMillis).
+        - If the retry earliest eligible dispatch time is a whole second, leave it as is, otherwise round up to the next second.
+        - Set suspended until to the earliest eligible dispatch time. The scheduler will dispatch the process on or after this time.
+        - Set suspended_for_signals to null
         - Clear execution claim fields
     - Else:
         - Record a 'activity_failure' journal entry using the same sequence and entry key as the activity.
@@ -146,11 +156,13 @@ final class Chronicle
 }
 ```
 
+A process instance can have at most one failure without a linked `resume` entry.
+
 The resume method:
  - Starts a transaction
  - Acquires an update lock on the process instance
- - Finds the latest journal entry in append order, excluding `signal` and `resume`.
- - If that entry is an `activity_failure` or `process_failure` with a matching `resume`, returns early as a duplicate before checking the process status.
+ - Finds an ```activity_failure``` or ```process_failure``` entry with no associated resume entry (a resume entry whose consumed_by points to the failure).
+ - If no such entry exists, return early - there is nothing to resume.
  - Asserts that the process is `failed` and the selected entry is an `activity_failure` or `process_failure`.
  - Inserts a `resume` journal entry with `consumed_by` set to the selected failure's ID.
  - Sets the process status to `suspended` and clears `suspended_until` and `suspended_for_signals` so the scheduler can pick it up immediately.
