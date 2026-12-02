@@ -69,7 +69,7 @@ final readonly class WaitPayload implements Payload
     {
         $current = $now !== null
             ? DateTimeImmutable::createFromInterface($now)
-            : new DateTimeImmutable();
+            : new DateTimeImmutable;
 
         return $current >= $this->until;
     }

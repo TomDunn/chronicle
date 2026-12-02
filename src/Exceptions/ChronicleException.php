@@ -10,7 +10,7 @@ use Throwable;
 /**
  * Marker interface for all exceptions thrown by Chronicle.
  */
-interface ChronicleException extends Throwable, HasRetryStatus
+interface ChronicleException extends HasRetryStatus, Throwable
 {
     //
 }
