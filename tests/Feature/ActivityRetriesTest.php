@@ -67,7 +67,6 @@ describe('retry policy', function (): void {
         });
 
         $summary = app(Executor::class)->execute($handle);
-        dd($summary);
 
         expect($summary->outcome)->toBe(ExecutionOutcome::Failed)
             ->and($summary->error)->toBeInstanceOf(InvalidStepException::class)
@@ -129,10 +128,11 @@ describe('retry policy', function (): void {
 
         app(Executor::class)->execute($handle);
 
+        $error = JournalEntry::query()->where('entry_type', EntryType::ActivityError)->sole();
         expect(ProcessInstance::query()->sole()->status)->toBe($retries ? 'suspended' : 'failed')
             ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityFailed)->count())->toBe($retries ? 0 : 1)
-            ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityError)->sole()->payload['exceptionMessage'])
-            ->toBe('Callback failed');
+            ->and($error->description)->toBe('Exception caught while running activity "work" in instance '.$handle->id())
+            ->and($error->payload['exceptionMessage'])->toBe('Callback failed');
     })->with([
         'retry status opts in despite a nonmatching list' => [true, [LogicException::class], false, true],
         'retry status opts out despite a matching list' => [false, [RuntimeException::class], false, false],
@@ -321,11 +321,13 @@ describe('automatic activity retries', function (): void {
 
         $summary = app(Executor::class)->execute($handle);
 
+        $error = JournalEntry::query()->where('entry_type', EntryType::ActivityError)->sole();
         expect($summary->outcome)->toBe(ExecutionOutcome::Failed)
             ->and(DB::table('executor_effects')->count())->toBe(0)
             ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityFailed)->sole()->step_key)->toBe('serialize-result')
-            ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityError)->sole()->payload['exceptionMessage'])
-            ->toBe('Result serialization failed');
+            ->and($error->description)->toBe('Serialization error on step [serialize-result]')
+            ->and($error->payload['exceptionType'])->toBe(RuntimeException::class)
+            ->and($error->payload['exceptionMessage'])->toBe('Result serialization failed');
     });
 })->group('retry-execution');
 

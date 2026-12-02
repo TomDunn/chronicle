@@ -596,7 +596,8 @@ it('preserves successful activities and rolls back the failed activity before op
     $original = $error->getRawOriginal();
 
     expect($error->step_key)->toBe('second')
-        ->and(json_encode($error->payload, JSON_THROW_ON_ERROR))->toContain('Activity failed');
+        ->and($error->payload['exceptionType'])->toBe($exceptionClass)
+        ->and($error->payload['exceptionMessage'])->toBe('Activity failed');
 
     $failure = JournalEntry::query()->where('entry_type', EntryType::ActivityFailed)->sole();
     expect($failure->step_key)->toBe('second')

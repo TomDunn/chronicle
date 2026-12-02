@@ -7,7 +7,7 @@ namespace Chronicle\Process\Steps;
 use Chronicle\Process\Enums\EntryType;
 use DateTimeImmutable;
 
-final readonly class WaitUntilStep extends Step
+final class WaitUntilStep extends Step
 {
     public function __construct(
         string $stepKey,

@@ -6,7 +6,7 @@ namespace Chronicle\Process\Steps;
 
 use Chronicle\Process\Enums\EntryType;
 
-final readonly class AwaitSignalStep extends Step
+final class AwaitSignalStep extends Step
 {
     public function __construct(
         string $stepKey,

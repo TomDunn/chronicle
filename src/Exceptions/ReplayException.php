@@ -15,6 +15,11 @@ final class ReplayException extends RuntimeException implements ChronicleExcepti
         return new self("Replay mismatch for process instance [{$instanceId}]. Expected step [{$expectedKey}], but process produced [{$actualKey}].");
     }
 
+    public static function invalidSequence(string|int $instanceId, int $expectedSequence, int $actualSequence): self
+    {
+        return new self("Replay mismatch for process instance [{$instanceId}]. Expected seq [{$expectedSequence}], but process produced [{$actualSequence}].");
+    }
+
     public static function stepEntryTypeMismatch(string|int $instanceId, string $expectedType, string $actualType): self
     {
         return new self("Replay mismatch for process instance [{$instanceId}]. Expected step type [{$expectedType}], but process produced [{$actualType}].");

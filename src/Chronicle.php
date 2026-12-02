@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Chronicle\Process;
 
-use Carbon\Carbon;
 use Chronicle\Process\Contracts\Payload;
 use Chronicle\Process\Contracts\Process;
 use Chronicle\Process\Data\ArrayPayload;
 use Chronicle\Process\Data\CommonScalarPayload;
 use Chronicle\Process\Data\ProcessHandle;
+use Chronicle\Process\Enums\EntryType;
 use Chronicle\Process\Exceptions\InvalidPayloadException;
 use Chronicle\Process\Models\JournalEntry;
 use Chronicle\Process\Models\ProcessInstance;
@@ -56,17 +56,19 @@ final class Chronicle
     public function registerPayload(string $payload): self
     {
         $this->payloadRegistry[$payload::type()] = $payload;
+
         return $this;
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     public function deserializePayload(string $type, array $data): Payload
     {
         if (! array_key_exists($type, $this->payloadRegistry)) {
             throw InvalidPayloadException::unregisteredType($type);
         }
+
         return $this->payloadRegistry[$type]::fromPayload($data);
     }
 
@@ -84,7 +86,7 @@ final class Chronicle
     }
 
     /**
-     *  @return array<string, mixed>
+     * @return array<string, mixed>
      */
     public function serializePayload(mixed $payload): array
     {
@@ -198,6 +200,38 @@ final class Chronicle
         ?Payload $payload = null,
     ): ?ProcessHandle {
         return null;
+    }
+
+    public function resume(string $instanceId): void
+    {
+        DB::connection()->transaction(function () use ($instanceId) {
+            /** @var ProcessInstance $instance */
+            $instance = ProcessInstance::query()
+                ->whereKey($instanceId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $failure = JournalEntry::query()
+                ->where('process_instance_id', $instance->id)
+                ->whereIn('entry_type', [EntryType::ProcessFailure, EntryType::ActivityFailed])
+                ->whereNotIn('id', JournalEntry::query()
+                    ->where('process_instance_id', $instance->id)
+                    ->where('entry_type', EntryType::Resume)
+                    ->whereNotNull('consumed_by')
+                    ->select('consumed_by'))
+                ->first();
+
+            if ($failure) {
+                JournalEntry::query()->create([
+                    'process_instance_id' => $instance->id,
+                    'consumed_by' => $failure->id,
+                    'step_key' => $failure->step_key,
+                    'entry_type' => EntryType::Resume,
+                ]);
+
+                $instance->clearSuspensionConditions()->suspended()->save();
+            }
+        });
     }
 
     // findInstanceById - returns a process instance if it exists, does not acquire locks

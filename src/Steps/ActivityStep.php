@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Chronicle\Process\Steps;
 
+use Chronicle\Process\Contracts\HasRetryStatus;
+use Chronicle\Process\Data\ProcessHandle;
 use Chronicle\Process\Enums\EntryType;
+use Chronicle\Process\Exceptions\ActivityException;
 use Closure;
+use Throwable;
 
 final class ActivityStep extends Step
 {
@@ -43,6 +47,40 @@ final class ActivityStep extends Step
         $this->when = $when;
 
         return $this;
+    }
+
+    public function invoke(ProcessHandle $handle): mixed
+    {
+        $mkException = fn (Throwable $e, bool $retryable) => ActivityException::activityError($handle->id(), $this->stepKey, $e, $retryable);
+
+        try {
+            return ($this->callback)();
+        } catch (Throwable $e) {
+            if ($e instanceof HasRetryStatus) {
+                throw $mkException($e, $e->isRetryable());
+            } elseif ($this->matchesRetryableExceptions($e)) {
+                throw $mkException($e, true);
+            } else {
+                throw $mkException($e, false);
+            }
+        }
+    }
+
+    private function matchesRetryableExceptions(Throwable $e): bool
+    {
+        if ($this->retryByDefault) {
+            return true;
+        }
+
+        if ($this->retryableExceptions) {
+            foreach ($this->retryableExceptions as $retryableException) {
+                if ($e instanceof $retryableException) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function retryPolicy(

@@ -44,4 +44,14 @@ class JournalEntry extends Model
             'entry_type' => EntryType::class,
         ];
     }
+
+    public static function getLastAttempt(string $instanceId, string $stepKey, int $sequence): int
+    {
+        return JournalEntry::query()
+            ->where('process_instance_id', $instanceId)
+            ->where('entry_type', EntryType::ActivityError)
+            ->where('step_key', $stepKey)
+            ->where('sequence', $sequence)
+            ->max('attempt') ?? 0;
+    }
 }
