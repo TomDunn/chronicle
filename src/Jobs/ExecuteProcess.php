@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Chronicle\Process\Jobs;
 
 use Chronicle\Process\Executor;
@@ -12,7 +14,7 @@ class ExecuteProcess implements ShouldQueue
     use Queueable;
 
     public function __construct(
-        public ProcessInstance $instance
+        public ProcessInstance $instance,
     ) {
         //
     }

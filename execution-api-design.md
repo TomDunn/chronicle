@@ -1,6 +1,7 @@
 # Chronicle: Durable Workflow Execution API Design
 
-> **Status:** Proposal & Architectural Guide  
+> **Status:** Historical proposal. See [the README](README.md#usage) for the current API.
+>
 > **Topic:** Process Contracts, Chronicle Facade, and Dual Execution APIs (Async vs. Sync-Until-Blocked)
 
 ---

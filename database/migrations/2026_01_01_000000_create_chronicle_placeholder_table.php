@@ -50,7 +50,7 @@ return new class extends Migration
                 ->nullable(false)
                 ->constrained('process_instance', 'id');
             // executor managed journal entry sequence number.
-            // sequence is not present for signal entries.
+            // Signals and resumes have no replay sequence.
             $table->bigInteger('sequence')->nullable(true);
             // for activity and activity errors.
             // enables attempt based retries
@@ -66,13 +66,9 @@ return new class extends Migration
             // an internal, framework defined payload or a from
             // the application using the framework
             $table->string('payload_type')->nullable(true);
-            // what type of history entry is this?
-            // activity, wait, signal_wait, signal, launch, activity_error, process_error,
-            // entry types are strictly defined by the framework.
+            // Entry types are defined by EntryType.
             $table->string('entry_type', 25)->nullable(false);
-            // signals are consumed by signal wait acitvities
-            // helping us ensure each signal is consumed at most once
-            // as well as consistent consumption order during replay
+            // Links a signal to its wait entry or a resume to its failure entry.
             $table->foreignUlid('consumed_by')
                 ->index(true)
                 ->nullable(true)
@@ -93,6 +89,5 @@ return new class extends Migration
         Schema::dropIfExists('process_journal_entry');
         DB::statement('DROP INDEX process_instance_active_key_unique');
         Schema::dropIfExists('process_instance');
-        Schema::dropIfExists('process_name_key');
     }
 };

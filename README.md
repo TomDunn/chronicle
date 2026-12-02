@@ -55,6 +55,8 @@ php artisan vendor:publish --tag="chronicle-assets"
 
 ## Usage
 
+Implement `Chronicle\Process\Contracts\Process` and yield activities and waits created with `Chronicle\Process\Steps` from its `run()` method.
+
 Import the Chronicle facade to register and launch a process:
 
 ```php

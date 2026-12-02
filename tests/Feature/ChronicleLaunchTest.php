@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Chronicle\Process\Chronicle;
 use Chronicle\Process\Contracts\Payload;
 use Chronicle\Process\Data\ProcessHandle;
+use Chronicle\Process\Enums\EntryType;
 use Chronicle\Process\Models\JournalEntry;
 use Chronicle\Process\Models\ProcessInstance;
 use Chronicle\Process\Tests\Fixtures\LaunchableProcess;
@@ -51,7 +52,7 @@ it('launches a registered process and records its launch input', function (Paylo
 
     expect(Str::isUlid($entry->id))->toBeTrue()
         ->and($entry->process_instance_id)->toBe($instance->id)
-        ->and($entry->entry_type)->toBe('launch')
+        ->and($entry->entry_type)->toBe(EntryType::Launch)
         ->and($entry->step_key)->toBe('initial_launch')
         ->and($entry->description)->toBe('Process launched')
         ->and($entry->payload_type)->toBe($payloadType)
@@ -146,7 +147,7 @@ it('creates a new instance when the same key only has an inactive instance', fun
     $entry = JournalEntry::query()->sole();
 
     expect($entry->process_instance_id)->toBe($instance->id)
-        ->and($entry->entry_type)->toBe('launch')
+        ->and($entry->entry_type)->toBe(EntryType::Launch)
         ->and($entry->payload)->toBe([]);
 })->with(['completed', 'failed']);
 

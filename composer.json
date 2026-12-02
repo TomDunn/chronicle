@@ -32,8 +32,7 @@
     },
     "autoload": {
         "psr-4": {
-            "Chronicle\\Process\\": "src/",
-            "Chronicle\\Process\\Database\\Factories\\": "database/factories/"
+            "Chronicle\\Process\\": "src/"
         }
     },
     "autoload-dev": {
@@ -89,10 +88,7 @@
         "laravel": {
             "providers": [
                 "Chronicle\\Process\\ProcessServiceProvider"
-            ],
-            "aliases": {
-                "Process": "Chronicle\\Process\\Facades\\Process"
-            }
+            ]
         }
     },
     "config": {

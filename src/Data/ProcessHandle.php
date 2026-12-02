@@ -71,15 +71,4 @@ final class ProcessHandle
     {
         return $this->result ?? $default;
     }
-
-    /**
-     * If suspended, returns the Hangup metadata (eligible_at, waiting signal label, etc.)
-     */
-    // public function hangup(): ?Hangup;
-
-    /**
-     * Convenience methods for checking wait conditions:
-     */
-    // public function isAwaitingSignal(?string $signal = null): bool;
-    // public function isAwaitingTimer(): bool;
 }

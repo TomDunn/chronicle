@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use Chronicle\Process\Models\ProcessInstance;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 
 it('allows inactive rows to share a key with an active row', function (): void {
     $instance = [
@@ -11,13 +11,14 @@ it('allows inactive rows to share a key with an active row', function (): void {
         'key' => 'shared-key',
         'active' => false,
         'status' => 'completed',
-        'document' => '{}',
+        'document' => [],
     ];
 
-    DB::table('process_instance')->insert([$instance, $instance]);
-    DB::table('process_instance')->insert(array_replace($instance, ['active' => true, 'status' => 'pending']));
+    ProcessInstance::query()->create($instance);
+    ProcessInstance::query()->create($instance);
+    ProcessInstance::query()->create(array_replace($instance, ['active' => true, 'status' => 'pending']));
 
-    expect(DB::table('process_instance')->count())->toBe(3);
+    expect(ProcessInstance::query()->count())->toBe(3);
 });
 
 it('rejects a second active row with the same key', function (): void {
@@ -26,12 +27,12 @@ it('rejects a second active row with the same key', function (): void {
         'key' => 'shared-key',
         'active' => true,
         'status' => 'pending',
-        'document' => '{}',
+        'document' => [],
     ];
 
-    DB::table('process_instance')->insert($instance);
+    ProcessInstance::query()->create($instance);
 
-    expect(fn () => DB::table('process_instance')->insert($instance))
+    expect(fn () => ProcessInstance::query()->create($instance))
         ->toThrow(UniqueConstraintViolationException::class);
 });
 
@@ -41,13 +42,13 @@ it('allows a key to be reused after its active row becomes inactive', function (
         'key' => 'shared-key',
         'active' => true,
         'status' => 'pending',
-        'document' => '{}',
+        'document' => [],
     ];
 
-    DB::table('process_instance')->insert($instance);
-    DB::table('process_instance')->update(['active' => false, 'status' => 'completed']);
-    DB::table('process_instance')->insert($instance);
+    $first = ProcessInstance::query()->create($instance);
+    $first->update(['active' => false, 'status' => 'completed']);
+    ProcessInstance::query()->create($instance);
 
-    expect(DB::table('process_instance')->where('active', true)->count())->toBe(1)
-        ->and(DB::table('process_instance')->count())->toBe(2);
+    expect(ProcessInstance::query()->where('active', true)->count())->toBe(1)
+        ->and(ProcessInstance::query()->count())->toBe(2);
 });

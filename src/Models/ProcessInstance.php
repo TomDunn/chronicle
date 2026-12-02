@@ -6,9 +6,7 @@ namespace Chronicle\Process\Models;
 
 use Carbon\Carbon;
 use Chronicle\Process\Data\ProcessHandle;
-use Database\Factories\ProcessInstanceFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -31,19 +29,11 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ProcessInstance extends Model
 {
-    /** @use HasFactory<ProcessInstanceFactory> */
-    use HasFactory;
-
     use HasUlids;
 
     protected $table = 'process_instance';
 
     protected $guarded = [];
-
-    protected static function newFactory(): ProcessInstanceFactory
-    {
-        return ProcessInstanceFactory::new();
-    }
 
     /**
      * @return array<string, string>
