@@ -15,6 +15,11 @@ use Illuminate\Support\Str;
 
 use function Pest\Laravel\travelTo;
 
+it('rejects registering a class that does not implement the process contract', function (): void {
+    expect(fn () => (new Chronicle)->registerProcess(stdClass::class))
+        ->toThrow(InvalidArgumentException::class, 'is not an implementation of Process interface');
+});
+
 it('rejects launching an unregistered process', function (): void {
     $chronicle = new Chronicle;
 

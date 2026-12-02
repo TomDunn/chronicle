@@ -6,6 +6,7 @@ namespace Chronicle\Process\Models;
 
 use Carbon\Carbon;
 use Chronicle\Process\Data\ProcessHandle;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,7 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $status
  * @property ?string $claim_token
  * @property ?Carbon $claim_expires_at
- * @property ?Carbon $suspended_until
+ * @property-read ?Carbon $suspended_until
+ * @property-write ?DateTimeInterface $suspended_until
  * @property ?array<mixed> $suspended_for_signals
  * @property array<string, mixed> $document
  * @property ?array<string, mixed> $result

@@ -19,14 +19,11 @@ use InvalidArgumentException;
 final class Chronicle
 {
     /** @var array<string, class-string<Process<Payload>>> */
-    private $processRegistry = [];
+    private array $processRegistry = [];
 
     /** @var array<string, class-string<Payload>> */
-    private $payloadRegistry = [];
+    private array $payloadRegistry = [];
 
-    /**
-     * @param  class-string<Process<Payload>>  $process
-     */
     public function registerProcess(string $process): self
     {
         if (! is_a($process, Process::class, true)) {
@@ -96,14 +93,14 @@ final class Chronicle
     /**
      * Launch a new process and execute asynchronously.
      *
-     * @param  class-string<Process>  $process
+     * @param  class-string<Process<*>>  $process
      * @param  array<string, mixed>|Payload  $payload
      */
     public function launch(
         string $process,
         Payload|array $payload,
         ?string $key = null,
-    ): ?ProcessHandle {
+    ): ProcessHandle {
         if (! in_array($process, $this->processRegistry)) {
             throw new InvalidArgumentException("$process is not registered");
         }
@@ -151,7 +148,7 @@ final class Chronicle
     }
 
     /**
-     * Launch a new process and execute synchronously until blocked.
+     * Placeholder for launching a new process and executing synchronously until blocked.
      *
      * @param  list<mixed>  $params
      */
@@ -159,7 +156,7 @@ final class Chronicle
         string $process,
         array $params,
         ?string $key = null,
-    ): ?ProcessHandle {
+    ): null {
         return null;
     }
 
@@ -172,12 +169,12 @@ final class Chronicle
         string $process,
         array $params,
         ?string $key = null,
-    ): ?ProcessHandle {
+    ): null {
         return null;
     }
 
     /**
-     * Sends a named signal asynchronously to the process.
+     * Placeholder for sending a named signal asynchronously to the process.
      */
     public function signal(
         string $signalName,
@@ -185,12 +182,12 @@ final class Chronicle
         ?string $process = null,
         ?string $key = null,
         ?Payload $payload = null,
-    ): ?ProcessHandle {
+    ): null {
         return null;
     }
 
     /**
-     * Sends a named signal and resumes processing synchronously until blocking occurs or the process completes.
+     * Placeholder for sending a signal and executing synchronously until blocked.
      */
     public function signalAndProcess(
         string $signalName,
@@ -198,7 +195,7 @@ final class Chronicle
         ?string $process = null,
         ?string $key = null,
         ?Payload $payload = null,
-    ): ?ProcessHandle {
+    ): null {
         return null;
     }
 

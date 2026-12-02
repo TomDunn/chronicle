@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $step_key
  * @property ?int $sequence
  * @property ?int $attempt
+ * @property ?string $consumed_by
  */
 class JournalEntry extends Model
 {

@@ -17,6 +17,8 @@ final class ActivityStep extends Step
      * @param  Closure(): mixed  $callback
      * @param  array<int>  $backOffs
      * @param  Closure(Throwable): bool  $when
+     * @param  array<mixed>|null  $backOffMillis
+     * @param  array<class-string<Throwable>>|null  $retryableExceptions
      */
     public function __construct(
         string $stepKey,
@@ -83,6 +85,10 @@ final class ActivityStep extends Step
         return false;
     }
 
+    /**
+     * @param  array<mixed>|null  $backOffMillis
+     * @param  array<class-string<Throwable>>|null  $retryableExceptions
+     */
     public function retryPolicy(
         int $maxAttempts = 1,
         bool $retryByDefault = false,
