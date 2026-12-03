@@ -5,15 +5,56 @@ declare(strict_types=1);
 use Carbon\Carbon;
 use Chronicle\Process\Chronicle;
 use Chronicle\Process\Contracts\Payload;
+use Chronicle\Process\Data\ArrayPayload;
 use Chronicle\Process\Data\ProcessHandle;
 use Chronicle\Process\Enums\EntryType;
 use Chronicle\Process\Models\JournalEntry;
 use Chronicle\Process\Models\ProcessInstance;
+use Chronicle\Process\Tests\Fixtures\ExecutorProcess;
 use Chronicle\Process\Tests\Fixtures\LaunchableProcess;
 use Chronicle\Process\Tests\Fixtures\LaunchPayload;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\travelTo;
+
+it('dispatches the first execution only after the enclosing transaction commits', function (bool $commit, int $expectedRuns): void {
+    config(['queue.default' => 'sync']);
+
+    $chronicle = app(Chronicle::class)
+        ->registerProcess(ExecutorProcess::class)
+        ->registerPayload(ArrayPayload::class);
+
+    $runs = 0;
+    app()->instance(ExecutorProcess::class, new ExecutorProcess(function (Payload $payload) use (&$runs): array {
+        $runs++;
+
+        return $payload->jsonSerialize();
+    }));
+
+    DB::beginTransaction();
+
+    try {
+        $handle = $chronicle->launch(ExecutorProcess::class, ['message' => 'hello']);
+        expect($runs)->toBe(0)
+            ->and(ProcessInstance::query()->findOrFail($handle->id())->status)->toBe('pending');
+
+        if ($commit) {
+            DB::commit();
+        }
+    } finally {
+        if (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+    }
+
+    expect($runs)->toBe($expectedRuns)
+        ->and(ProcessInstance::query()->find($handle->id())?->result)->toBe($commit ? ['message' => 'hello'] : null)
+        ->and(JournalEntry::query()->count())->toBe($expectedRuns);
+})->with([
+    'commit' => [true, 1],
+    'rollback' => [false, 0],
+]);
 
 it('rejects registering a class that does not implement the process contract', function (): void {
     expect(fn () => (new Chronicle)->registerProcess(stdClass::class))

@@ -32,7 +32,10 @@ Use this skill when a Laravel application needs to integrate the Chronicle packa
 - Date activity results preserve their concrete class, microseconds, and timezone name. Supported classes are `DateTime`, `DateTimeImmutable`, `Carbon\Carbon`, `Carbon\CarbonImmutable`, and `Illuminate\Support\Carbon`; custom subclasses require an explicit `Payload` implementation.
 - Older datetime payloads without type metadata keep their previous Carbon decoding behavior; their original class and named timezone cannot be recovered.
 - Yield activities from `run()` so Chronicle can save their results and reuse them during replay.
+- Send named signals with `Chronicle::signal('approval-submitted', instanceId: $handle->id(), payload: ['decision' => 'approve'])` or supply `process` and `key` together. Payloads can be arrays, `Payload` objects, or values supported by `CommonScalarPayload`. A signal can arrive before the process reaches its wait. The scheduler picks up suspended instances with a matching signal.
 - Call `Chronicle::resume($instanceId)` to authorize an operator resume of a failed instance. Use a stable idempotency key for external side effects that may run again during retries or after a resume.
+- Run `php artisan chronicle:list` to inspect active instances and their latest recorded activity, wait, or signal wait. Use `--active=false` for inactive instances or `--active=all` for both. Combine `--status`, `--key`, and `--process` to narrow the list.
+- Run `php artisan chronicle:launch purchase-approval --payload='{"request_id":123}' --key=approval-123` to launch a registered process and print its instance ID. Both options are optional, and `--payload` accepts a JSON object or array. `Chronicle::launch()` dispatches the first execution on Laravel's default queue after commit. Run `php artisan queue:work` for an asynchronous connection.
 
 ## Rules, References, and Templates
 
@@ -40,8 +43,10 @@ Read before executing:
 
 - `src/Steps.php` for factory signatures and `src/Steps/` for the returned step types
 - `src/Facades/Chronicle.php` for facade methods and `tests/Feature/ChronicleFacadeTest.php` for shared singleton behavior
+- `tests/Feature/ChronicleSignalTest.php` for signal delivery and scheduler behavior
 - `tests/Unit/StepsTest.php` for construction behavior and deadline handling
 - `docs/activity-retries.md` for activity retry and resume behavior
+- `docs/operational-commands.md` for Artisan options and examples
 
 ## Examples
 

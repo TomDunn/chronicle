@@ -11,6 +11,7 @@ use Chronicle\Process\Data\CommonScalarPayload;
 use Chronicle\Process\Data\ProcessHandle;
 use Chronicle\Process\Enums\EntryType;
 use Chronicle\Process\Exceptions\InvalidPayloadException;
+use Chronicle\Process\Jobs\ExecuteProcess;
 use Chronicle\Process\Models\JournalEntry;
 use Chronicle\Process\Models\ProcessInstance;
 use Illuminate\Support\Facades\DB;
@@ -91,9 +92,8 @@ final class Chronicle
     }
 
     /**
-     * Launch a new process and execute asynchronously.
+     * Record a launch for a registered process type or class and dispatch its first execution after commit.
      *
-     * @param  class-string<Process<*>>  $process
      * @param  array<string, mixed>|Payload  $payload
      */
     public function launch(
@@ -101,14 +101,14 @@ final class Chronicle
         Payload|array $payload,
         ?string $key = null,
     ): ProcessHandle {
-        if (! in_array($process, $this->processRegistry)) {
-            throw new InvalidArgumentException("$process is not registered");
+        if (! in_array($process, $this->processRegistry, true)) {
+            $process = $this->processRegistry[$process] ?? throw new InvalidArgumentException("$process is not registered");
         }
 
         return DB::connection()->transaction(function () use ($key, $process, $payload) {
             $instance = null;
 
-            if (! $key) {
+            if ($key === null) {
                 $instance = ProcessInstance::query()->create([
                     'process_type' => $process::getProcessType(),
                     'active' => true,
@@ -141,9 +141,11 @@ final class Chronicle
                     'step_key' => 'initial_launch',
                     'sequence' => 0,
                 ]);
+
+                ExecuteProcess::dispatch($instance)->afterCommit();
             }
 
-            return new ProcessHandle($instance->id, $instance->process_type, $instance->status, $instance->key, null);
+            return $instance->toHandle();
         });
     }
 
@@ -174,16 +176,57 @@ final class Chronicle
     }
 
     /**
-     * Placeholder for sending a named signal asynchronously to the process.
+     * Record a signal for an active instance by ID or by process type and key.
+     * The process argument also accepts a registered process class name.
+     * A non-null payload is normalized by toPayload().
      */
     public function signal(
         string $signalName,
         ?string $instanceId = null,
         ?string $process = null,
         ?string $key = null,
-        ?Payload $payload = null,
-    ): null {
-        return null;
+        mixed $payload = null,
+    ): ?ProcessHandle {
+        if (trim($signalName) === '') {
+            throw new InvalidArgumentException('The signal name cannot be blank.');
+        }
+
+        $byId = $instanceId !== null && $instanceId !== '' && $process === null && $key === null;
+        $byKey = $instanceId === null && $process !== null && $process !== '' && $key !== null && $key !== '';
+
+        if (! $byId && ! $byKey) {
+            throw new InvalidArgumentException('Address the signal by instance ID or by process and key.');
+        }
+
+        return DB::connection()->transaction(function () use ($signalName, $instanceId, $process, $key, $payload): ?ProcessHandle {
+            $instances = ProcessInstance::query()->where('active', true);
+
+            if ($instanceId !== null) {
+                $instances->whereKey($instanceId);
+            } else {
+                $registeredType = array_search($process, $this->processRegistry, true);
+                $instances->where('process_type', $registeredType === false ? $process : $registeredType)
+                    ->where('key', $key);
+            }
+
+            $instance = $instances->lockForUpdate()->first();
+
+            if ($instance === null) {
+                return null;
+            }
+
+            $payload = $payload === null ? null : $this->toPayload($payload);
+
+            JournalEntry::query()->create([
+                'process_instance_id' => $instance->id,
+                'entry_type' => EntryType::Signal,
+                'step_key' => $signalName,
+                'payload_type' => $payload?->type(),
+                'payload' => $payload?->jsonSerialize(),
+            ]);
+
+            return $instance->toHandle();
+        });
     }
 
     /**

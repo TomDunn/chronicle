@@ -2,7 +2,10 @@
 
 namespace Workbench\App\Providers;
 
+use Chronicle\Process\Chronicle;
+use Chronicle\Process\Data\ArrayPayload;
 use Illuminate\Support\ServiceProvider;
+use Workbench\App\Processes\DemoApprovalProcess;
 
 class WorkbenchServiceProvider extends ServiceProvider
 {
@@ -17,8 +20,9 @@ class WorkbenchServiceProvider extends ServiceProvider
     /**
      * Bootstrap services.
      */
-    public function boot(): void
+    public function boot(Chronicle $chronicle): void
     {
-        //
+        $chronicle->registerPayload(ArrayPayload::class)
+            ->registerProcess(DemoApprovalProcess::class);
     }
 }

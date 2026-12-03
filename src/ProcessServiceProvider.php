@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Chronicle\Process;
 
+use Chronicle\Process\Console\Commands\LaunchProcessCommand;
+use Chronicle\Process\Console\Commands\ListProcessesCommand;
 use Chronicle\Process\Console\Commands\ProcessCommand;
 use Illuminate\Support\ServiceProvider;
 
@@ -49,6 +51,8 @@ class ProcessServiceProvider extends ServiceProvider
         ], ['chronicle', 'chronicle-migrations']);
 
         $this->commands([
+            LaunchProcessCommand::class,
+            ListProcessesCommand::class,
             ProcessCommand::class,
         ]);
     }

@@ -74,6 +74,32 @@ Activity date results preserve their concrete type, microseconds, and timezone n
 Supported types are `DateTime`, `DateTimeImmutable`, `Carbon\Carbon`, `Carbon\CarbonImmutable`, and `Illuminate\Support\Carbon`.
 Custom date subclasses require an explicit `Payload` implementation. Older datetime records without type metadata retain their previous Carbon decoding behavior.
 
+### Sending a signal
+
+Send a named signal to an active instance:
+
+```php
+Chronicle::signal('approval-submitted', instanceId: $handle->id(), payload: ['decision' => 'approve']);
+```
+
+Use `process: ApprovalProcess::class, key: 'approval-123'` to address the active instance by key. The `process` argument accepts a registered process class or its process type. `signal()` returns the target handle, or `null` if the address matches no active instance.
+
+Signal payloads accept arrays, `Payload` objects, and values supported by `CommonScalarPayload`. Omit the payload or pass `null` to send a signal without one.
+
+The scheduler picks up suspended instances waiting for a matching signal. Signals sent earlier stay available for a later `Steps::awaitSignal()` call.
+
+### Listing process instances
+
+Run `php artisan chronicle:list` to see active instances and their latest recorded steps. See the [operator command reference](docs/operational-commands.md#listing-process-instances) for filters and examples.
+
+### Launching from Artisan
+
+```bash
+php artisan chronicle:launch purchase-approval --payload='{"request_id":123}' --key=approval-123
+```
+
+The command records the launch, dispatches the first execution on Laravel's default queue after the database commits, and prints the instance ID. Both options are optional. See [launching a process](docs/operational-commands.md#launching-a-process).
+
 ## Changelog
 
 Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.

@@ -237,7 +237,7 @@ describe('automatic activity retries', function (): void {
             ->and($success->sequence)->toBe(2)
             ->and($success->attempt)->toBe(3)
             ->and(JournalEntry::query()->where('entry_type', EntryType::ActivityFailed)->exists())->toBeFalse();
-        Queue::assertPushed(ExecuteProcess::class, 3);
+        Queue::assertPushed(ExecuteProcess::class, 4);
     });
 
     it('rolls back callback writes before retrying a rejected success journal insert', function (): void {

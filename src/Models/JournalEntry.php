@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * @property string $id
  * @property string $process_instance_id
- * @property string $description
+ * @property ?string $description
  * @property ?array<string, mixed> $payload
  * @property ?string $payload_type
  * @property EntryType $entry_type
