@@ -59,3 +59,10 @@ php artisan chronicle:schedule
 The scheduler runs in the foreground, dispatching eligible suspended instances and recovering expired execution claims. Press Ctrl+C to stop it. With an asynchronous queue connection, run `php artisan queue:work` in a separate terminal to process the jobs.
 
 ## Resuming a process
+
+```bash
+php artisan chronicle:resume --id=INSTANCE_ID
+php artisan chronicle:resume --process=purchase-approval --key=approval-123
+```
+
+Pass an instance ID or use the process type and key to select an active instance. The command calls `Chronicle::resume()` and prints the instance ID. If the instance has an unresolved failure, the resume is recorded in its journal and the instance becomes eligible for the scheduler to dispatch. Repeating the command has no effect once the failure has been resolved.

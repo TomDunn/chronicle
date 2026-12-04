@@ -493,6 +493,47 @@ describe('failure replay', function (): void {
 })->group('retry-replay');
 
 describe('operator resume', function (): void {
+    it('resumes the addressed instance from Artisan', function (bool $byId): void {
+        $handle = launchExecutorProcess(fn (): array => ['done' => true]);
+        $instance = ProcessInstance::query()->findOrFail($handle->id());
+        $instance->update(['status' => 'failed']);
+        $failure = recordRetryEntry($handle, EntryType::ActivityFailed, 'work', 1);
+
+        $historical = ProcessInstance::query()->create([
+            'process_type' => $handle->type(),
+            'key' => $handle->key(),
+            'status' => 'completed',
+            'active' => false,
+            'document' => [],
+        ]);
+
+        $address = $byId
+            ? ['--id' => $handle->id()]
+            : ['--process' => $handle->type(), '--key' => $handle->key()];
+
+        $this->artisan('chronicle:resume', $address)
+            ->expectsOutputToContain($handle->id())
+            ->assertSuccessful();
+
+        $resume = JournalEntry::query()->where('entry_type', EntryType::Resume)->sole();
+
+        expect($instance->refresh()->status)->toBe('suspended')
+            ->and($resume->process_instance_id)->toBe($handle->id())
+            ->and($resume->consumed_by)->toBe($failure->id)
+            ->and($historical->refresh()->status)->toBe('completed');
+    })->with(['instance ID' => [true], 'process and key' => [false]]);
+
+    it('reports invalid or missing resume targets from Artisan', function (array $address, string $message, int $exitCode): void {
+        $this->artisan('chronicle:resume', $address)
+            ->expectsOutput($message)
+            ->assertExitCode($exitCode);
+    })->with([
+        'incomplete address' => [['--key' => 'missing'], 'Supply --id or both --process and --key.', 2],
+        'conflicting addresses' => [['--id' => 'missing', '--process' => 'executor-test', '--key' => 'missing'], 'Supply --id or both --process and --key.', 2],
+        'unknown ID' => [['--id' => 'missing'], 'No process instance matches that address.', 1],
+        'unknown key' => [['--process' => 'executor-test', '--key' => 'missing'], 'No process instance matches that address.', 1],
+    ]);
+
     it('does nothing when only a different instance has a failure to resume', function (): void {
         $handle = launchExecutorProcess(fn (): array => ['done' => true]);
         $chronicle = app(Chronicle::class);

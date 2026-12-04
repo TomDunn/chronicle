@@ -7,6 +7,7 @@ namespace Faest\Chronicle;
 use Faest\Chronicle\Console\Commands\LaunchProcessCommand;
 use Faest\Chronicle\Console\Commands\ListProcessesCommand;
 use Faest\Chronicle\Console\Commands\ProcessCommand;
+use Faest\Chronicle\Console\Commands\ResumeProcessCommand;
 use Faest\Chronicle\Console\Commands\ScheduleProcessesCommand;
 use Faest\Chronicle\Console\Commands\ShowProcessCommand;
 use Faest\Chronicle\Console\Commands\SignalProcessCommand;
@@ -57,6 +58,7 @@ class ProcessServiceProvider extends ServiceProvider
             LaunchProcessCommand::class,
             ListProcessesCommand::class,
             ProcessCommand::class,
+            ResumeProcessCommand::class,
             ScheduleProcessesCommand::class,
             ShowProcessCommand::class,
             SignalProcessCommand::class,

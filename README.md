@@ -106,6 +106,8 @@ The command records the launch, dispatches the first execution on Laravel's defa
 
 Run `php artisan chronicle:schedule` in the foreground to dispatch eligible suspended instances and recover expired execution claims. Press Ctrl+C to stop it. See [running the scheduler](docs/operational-commands.md#running-the-scheduler).
 
+Run `php artisan chronicle:resume --id=INSTANCE_ID` to authorize the scheduler to retry an unresolved failure. See [resuming a process](docs/operational-commands.md#resuming-a-process).
+
 ## Changelog
 
 Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed recently.
