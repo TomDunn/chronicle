@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process;
+namespace Faest\Chronicle;
 
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Contracts\Process;
-use Chronicle\Process\Data\ArrayPayload;
-use Chronicle\Process\Data\CommonScalarPayload;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Exceptions\InvalidPayloadException;
-use Chronicle\Process\Jobs\ExecuteProcess;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Contracts\Process;
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\CommonScalarPayload;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Exceptions\InvalidPayloadException;
+use Faest\Chronicle\Jobs\ExecuteProcess;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 

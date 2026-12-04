@@ -2,8 +2,8 @@
 
 namespace Workbench\App\Providers;
 
-use Chronicle\Process\Chronicle;
-use Chronicle\Process\Data\ArrayPayload;
+use Faest\Chronicle\Chronicle;
+use Faest\Chronicle\Data\ArrayPayload;
 use Illuminate\Support\ServiceProvider;
 use Workbench\App\Processes\DemoApprovalProcess;
 

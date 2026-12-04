@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process;
+namespace Faest\Chronicle;
 
-use Chronicle\Process\Jobs\ExecuteProcess;
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Jobs\ExecuteProcess;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;

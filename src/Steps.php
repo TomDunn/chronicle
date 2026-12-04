@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process;
+namespace Faest\Chronicle;
 
-use Chronicle\Process\Steps\ActivityStep;
-use Chronicle\Process\Steps\AwaitSignalStep;
-use Chronicle\Process\Steps\WaitUntilStep;
 use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Faest\Chronicle\Steps\ActivityStep;
+use Faest\Chronicle\Steps\AwaitSignalStep;
+use Faest\Chronicle\Steps\WaitUntilStep;
 use Illuminate\Support\Str;
 
 final class Steps

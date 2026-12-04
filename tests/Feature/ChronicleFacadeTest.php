@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Chronicle as ChronicleService;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Facades\Chronicle;
-use Chronicle\Process\Models\ProcessInstance;
-use Chronicle\Process\Tests\Fixtures\LaunchableProcess;
+use Faest\Chronicle\Chronicle as ChronicleService;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Facades\Chronicle;
+use Faest\Chronicle\Models\ProcessInstance;
+use Faest\Chronicle\Tests\Fixtures\LaunchableProcess;
 
 it('resolves the same Chronicle singleton through the facade and container', function (): void {
     $service = app(ChronicleService::class);

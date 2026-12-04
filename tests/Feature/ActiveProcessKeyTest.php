@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 it('allows inactive rows to share a key with an active row', function (): void {

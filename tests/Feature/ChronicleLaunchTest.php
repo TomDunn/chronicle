@@ -3,16 +3,16 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
-use Chronicle\Process\Chronicle;
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Data\ArrayPayload;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
-use Chronicle\Process\Tests\Fixtures\ExecutorProcess;
-use Chronicle\Process\Tests\Fixtures\LaunchableProcess;
-use Chronicle\Process\Tests\Fixtures\LaunchPayload;
+use Faest\Chronicle\Chronicle;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
+use Faest\Chronicle\Tests\Fixtures\ExecutorProcess;
+use Faest\Chronicle\Tests\Fixtures\LaunchableProcess;
+use Faest\Chronicle\Tests\Fixtures\LaunchPayload;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 

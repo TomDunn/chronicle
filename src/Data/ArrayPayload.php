@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Data;
+namespace Faest\Chronicle\Data;
 
-use Chronicle\Process\Contracts\Payload;
+use Faest\Chronicle\Contracts\Payload;
 
 final class ArrayPayload implements Payload
 {

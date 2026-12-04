@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Chronicle;
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Data\ArrayPayload;
-use Chronicle\Process\Data\CommonScalarPayload;
-use Chronicle\Process\Data\ExceptionPayload;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Tests\Fixtures\ExecutorProcess;
-use Chronicle\Process\Tests\Fixtures\LaunchPayload;
+use Faest\Chronicle\Chronicle;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\CommonScalarPayload;
+use Faest\Chronicle\Data\ExceptionPayload;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Tests\Fixtures\ExecutorProcess;
+use Faest\Chronicle\Tests\Fixtures\LaunchPayload;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 

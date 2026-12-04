@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Data;
+namespace Faest\Chronicle\Data;
 
-use Chronicle\Process\Exceptions\ProcessNotCompletedException;
+use Faest\Chronicle\Exceptions\ProcessNotCompletedException;
 
 final class ProcessHandle
 {

@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process;
+namespace Faest\Chronicle;
 
-use Chronicle\Process\Console\Commands\LaunchProcessCommand;
-use Chronicle\Process\Console\Commands\ListProcessesCommand;
-use Chronicle\Process\Console\Commands\ProcessCommand;
+use Faest\Chronicle\Console\Commands\LaunchProcessCommand;
+use Faest\Chronicle\Console\Commands\ListProcessesCommand;
+use Faest\Chronicle\Console\Commands\ProcessCommand;
+use Faest\Chronicle\Console\Commands\ScheduleProcessesCommand;
+use Faest\Chronicle\Console\Commands\ShowProcessCommand;
+use Faest\Chronicle\Console\Commands\SignalProcessCommand;
 use Illuminate\Support\ServiceProvider;
 
 class ProcessServiceProvider extends ServiceProvider
@@ -54,6 +57,9 @@ class ProcessServiceProvider extends ServiceProvider
             LaunchProcessCommand::class,
             ListProcessesCommand::class,
             ProcessCommand::class,
+            ScheduleProcessesCommand::class,
+            ShowProcessCommand::class,
+            SignalProcessCommand::class,
         ]);
     }
 }

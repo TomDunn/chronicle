@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Data;
+namespace Faest\Chronicle\Data;
 
-use Chronicle\Process\Enums\ExecutionOutcome;
+use Faest\Chronicle\Enums\ExecutionOutcome;
 use Throwable;
 
 final readonly class ExecutionSummary

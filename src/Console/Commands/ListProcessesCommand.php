@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Console\Commands;
+namespace Faest\Chronicle\Console\Commands;
 
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 

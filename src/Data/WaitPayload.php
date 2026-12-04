@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Data;
+namespace Faest\Chronicle\Data;
 
-use Chronicle\Process\Contracts\Payload;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Faest\Chronicle\Contracts\Payload;
 use InvalidArgumentException;
 
 final readonly class WaitPayload implements Payload

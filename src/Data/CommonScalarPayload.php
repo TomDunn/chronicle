@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Data;
+namespace Faest\Chronicle\Data;
 
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Exceptions\InvalidPayloadException;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Exceptions\InvalidPayloadException;
 use Illuminate\Support\Carbon as LaravelCarbon;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;

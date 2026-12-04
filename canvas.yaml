@@ -1,6 +1,6 @@
 preset: package
 
-namespace: Chronicle\Process
+namespace: Faest\Chronicle
 user-auth-model: Workbench\App\Models\User
 
 paths:
@@ -15,13 +15,13 @@ migration:
   prefix: ''
 
 console:
-  namespace: Chronicle\Process\Console\Commands
+  namespace: Faest\Chronicle\Console\Commands
 
 model:
-  namespace: Chronicle\Process\Models
+  namespace: Faest\Chronicle\Models
 
 provider:
-  namespace: Chronicle\Process
+  namespace: Faest\Chronicle
 
 testing:
-  namespace: Chronicle\Process\Tests
+  namespace: Faest\Chronicle\Tests

@@ -2,23 +2,49 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Data\ArrayPayload;
-use Chronicle\Process\Data\CommonScalarPayload;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Enums\ExecutionOutcome;
-use Chronicle\Process\Executor;
-use Chronicle\Process\Facades\Chronicle;
-use Chronicle\Process\Jobs\ExecuteProcess;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
-use Chronicle\Process\Scheduler;
-use Chronicle\Process\Steps;
-use Chronicle\Process\Tests\Fixtures\ExecutorProcess;
-use Chronicle\Process\Tests\Fixtures\LaunchPayload;
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\CommonScalarPayload;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Enums\ExecutionOutcome;
+use Faest\Chronicle\Executor;
+use Faest\Chronicle\Facades\Chronicle;
+use Faest\Chronicle\Jobs\ExecuteProcess;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
+use Faest\Chronicle\Scheduler;
+use Faest\Chronicle\Steps;
+use Faest\Chronicle\Tests\Fixtures\ExecutorProcess;
+use Faest\Chronicle\Tests\Fixtures\LaunchPayload;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/../Support/ExecutorFixtures.php';
+
+it('records a signal from Artisan for the addressed instance', function (bool $byId): void {
+    $handle = launchExecutorProcess(fn (): array => []);
+    $address = $byId
+        ? ['--id' => $handle->id()]
+        : ['--process' => $handle->type(), '--key' => $handle->key()];
+
+    $this->artisan('chronicle:signal', $address + [
+        'name' => 'approved',
+        '--payload' => '{"decision":"approve"}',
+    ])->expectsOutputToContain($handle->id())->assertSuccessful();
+
+    $signal = JournalEntry::query()->where('entry_type', EntryType::Signal)->sole();
+
+    expect($signal->process_instance_id)->toBe($handle->id())
+        ->and($signal->step_key)->toBe('approved')
+        ->and($signal->payload)->toBe(['decision' => 'approve']);
+})->with(['instance ID' => [true], 'type and key' => [false]]);
+
+it('reports when an Artisan signal targets a missing instance', function (): void {
+    $this->artisan('chronicle:signal', ['name' => 'approved', '--id' => 'missing'])
+        ->expectsOutputToContain('No active process instance matches that address.')
+        ->assertFailed();
+
+    expect(JournalEntry::query()->count())->toBe(0);
+});
 
 it('delivers a typed signal to the matching wait through the scheduler', function (): void {
     Queue::fake();

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Exceptions;
+namespace Faest\Chronicle\Exceptions;
 
-use Chronicle\Process\Enums\EntryType;
+use Faest\Chronicle\Enums\EntryType;
 use RuntimeException;
 
 final class CorruptJournalException extends RuntimeException implements ChronicleException

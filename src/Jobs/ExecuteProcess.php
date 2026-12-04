@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Jobs;
+namespace Faest\Chronicle\Jobs;
 
-use Chronicle\Process\Executor;
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Executor;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 

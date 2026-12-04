@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Tests;
+namespace Faest\Chronicle\Tests;
 
-use Chronicle\Process\ProcessServiceProvider;
+use Faest\Chronicle\ProcessServiceProvider;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\TestCase as Orchestra;
 

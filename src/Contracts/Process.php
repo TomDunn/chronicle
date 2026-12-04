@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Contracts;
+namespace Faest\Chronicle\Contracts;
 
-use Chronicle\Process\Steps;
+use Faest\Chronicle\Steps;
 
 /**
  * @template TLaunchPayload of Payload

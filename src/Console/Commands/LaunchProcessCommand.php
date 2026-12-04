@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Console\Commands;
+namespace Faest\Chronicle\Console\Commands;
 
-use Chronicle\Process\Chronicle;
+use Faest\Chronicle\Chronicle;
 use Illuminate\Console\Command;
 use InvalidArgumentException;
 use Symfony\Component\Console\Formatter\OutputFormatter;

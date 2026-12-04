@@ -1,10 +1,10 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "tomdunn/chronicle",
+    "name": "faest/chronicle",
     "description": "Orchestration for business processes",
     "keywords": [
         "laravel",
-        "tomdunn",
+        "faest",
         "chronicle"
     ],
     "homepage": "https://github.com/tomdunn/chronicle",
@@ -32,12 +32,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Chronicle\\Process\\": "src/"
+            "Faest\\Chronicle\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Chronicle\\Process\\Tests\\": "tests/",
+            "Faest\\Chronicle\\Tests\\": "tests/",
             "Workbench\\App\\": "workbench/app/",
             "Workbench\\Database\\Factories\\": "workbench/database/factories/",
             "Workbench\\Database\\Seeders\\": "workbench/database/seeders/"
@@ -87,7 +87,7 @@
     "extra": {
         "laravel": {
             "providers": [
-                "Chronicle\\Process\\ProcessServiceProvider"
+                "Faest\\Chronicle\\ProcessServiceProvider"
             ]
         }
     },

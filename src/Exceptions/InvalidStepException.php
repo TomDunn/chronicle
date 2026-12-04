@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Exceptions;
+namespace Faest\Chronicle\Exceptions;
 
-use Chronicle\Process\Steps\Step;
+use Faest\Chronicle\Steps\Step;
 use RuntimeException;
 
 final class InvalidStepException extends RuntimeException implements ChronicleException

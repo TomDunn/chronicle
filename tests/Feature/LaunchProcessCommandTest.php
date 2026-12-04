@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Chronicle;
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Jobs\ExecuteProcess;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
-use Chronicle\Process\Tests\Fixtures\LaunchableProcess;
+use Faest\Chronicle\Chronicle;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Jobs\ExecuteProcess;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
+use Faest\Chronicle\Tests\Fixtures\LaunchableProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 

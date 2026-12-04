@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Enums;
+namespace Faest\Chronicle\Enums;
 
 enum ExecutionOutcome: string
 {

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Tests\Fixtures;
+namespace Faest\Chronicle\Tests\Fixtures;
 
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Contracts\Process;
-use Chronicle\Process\Steps;
 use Closure;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Contracts\Process;
+use Faest\Chronicle\Steps;
 
 /**
  * @implements Process<Payload>

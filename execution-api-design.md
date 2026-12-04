@@ -86,7 +86,7 @@ This eliminates the need for clients to build complex polling infrastructure or 
 Developers register process definitions and payloads with the service provider or facade (identical to Abacus ledger registration):
 
 ```php
-use Chronicle\Process\Facades\Chronicle;
+use Faest\Chronicle\Facades\Chronicle;
 
 // In a ServiceProvider:
 Chronicle::registerProcess(OrderFulfillmentProcess::class);
@@ -185,9 +185,9 @@ $collection = Chronicle::queryByKey(string $key): Collection;
 `ProcessHandle` provides a type-safe interface for inspecting execution results regardless of whether the execution was synchronous or asynchronous:
 
 ```php
-namespace Chronicle\Process;
+namespace Faest\Chronicle;
 
-use Chronicle\Process\Enums\InstanceStatus;
+use Faest\Chronicle\Enums\InstanceStatus;
 
 class ProcessHandle
 {

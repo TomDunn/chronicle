@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Support\Facades\Artisan;
 
 /** @param array<string, mixed> $attributes */

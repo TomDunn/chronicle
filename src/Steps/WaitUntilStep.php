@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Steps;
+namespace Faest\Chronicle\Steps;
 
-use Chronicle\Process\Enums\EntryType;
 use DateTimeImmutable;
+use Faest\Chronicle\Enums\EntryType;
 
 final class WaitUntilStep extends Step
 {

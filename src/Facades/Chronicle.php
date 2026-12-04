@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Facades;
+namespace Faest\Chronicle\Facades;
 
-use Chronicle\Process\Chronicle as ChronicleService;
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Data\ProcessHandle;
+use Faest\Chronicle\Chronicle as ChronicleService;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Data\ProcessHandle;
 use Illuminate\Support\Facades\Facade;
 
 /**

@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Jobs\ExecuteProcess;
-use Chronicle\Process\Models\JournalEntry;
-use Chronicle\Process\Models\ProcessInstance;
-use Chronicle\Process\Scheduler;
+use Faest\Chronicle\Jobs\ExecuteProcess;
+use Faest\Chronicle\Models\JournalEntry;
+use Faest\Chronicle\Models\ProcessInstance;
+use Faest\Chronicle\Scheduler;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Sleep;
@@ -85,6 +86,19 @@ function schedulerQueuedInstanceIds(): array
             return $job->instance->id;
         })->all();
 }
+
+it('dispatches eligible instances from the foreground scheduler command', function (): void {
+    $instance = schedulerInstance();
+    Sleep::fake();
+    Sleep::whenFakingSleep(function (): never {
+        throw new RuntimeException('Stop the scheduler test at its first idle sleep.');
+    });
+
+    expect(fn () => Artisan::call('chronicle:schedule'))
+        ->toThrow(RuntimeException::class, 'Stop the scheduler test at its first idle sleep.');
+
+    expect(schedulerQueuedInstanceIds())->toBe([$instance->id]);
+});
 
 it('dispatches the execution job inside the current transaction', function (): void {
     $instance = schedulerInstance();

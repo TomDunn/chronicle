@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Chronicle\Process\Data\CommonScalarPayload;
-use Chronicle\Process\Exceptions\InvalidPayloadException;
+use Faest\Chronicle\Data\CommonScalarPayload;
+use Faest\Chronicle\Exceptions\InvalidPayloadException;
 use Illuminate\Support\Carbon as LaravelCarbon;
 
 it('round trips supported date types through JSON without losing precision or timezone', function (string $class, string $timezone): void {

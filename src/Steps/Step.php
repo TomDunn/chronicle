@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Steps;
+namespace Faest\Chronicle\Steps;
 
-use Chronicle\Process\Enums\EntryType;
+use Faest\Chronicle\Enums\EntryType;
 
 abstract class Step
 {

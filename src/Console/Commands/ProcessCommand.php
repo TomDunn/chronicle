@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Console\Commands;
+namespace Faest\Chronicle\Console\Commands;
 
 use Illuminate\Console\Command;
 

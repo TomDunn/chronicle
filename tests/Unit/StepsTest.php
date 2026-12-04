@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
-use Chronicle\Process\Steps;
-use Chronicle\Process\Steps\ActivityStep;
-use Chronicle\Process\Steps\AwaitSignalStep;
-use Chronicle\Process\Steps\Step;
-use Chronicle\Process\Steps\WaitUntilStep;
+use Faest\Chronicle\Steps;
+use Faest\Chronicle\Steps\ActivityStep;
+use Faest\Chronicle\Steps\AwaitSignalStep;
+use Faest\Chronicle\Steps\Step;
+use Faest\Chronicle\Steps\WaitUntilStep;
 
 it('describes an activity without executing its callback', function (): void {
     $calls = 0;

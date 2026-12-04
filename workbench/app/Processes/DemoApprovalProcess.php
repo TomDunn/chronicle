@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Workbench\App\Processes;
 
-use Chronicle\Process\Contracts\Payload;
-use Chronicle\Process\Contracts\Process;
-use Chronicle\Process\Steps;
+use Faest\Chronicle\Contracts\Payload;
+use Faest\Chronicle\Contracts\Process;
+use Faest\Chronicle\Steps;
 use Generator;
 
 /** @implements Process<Payload> */

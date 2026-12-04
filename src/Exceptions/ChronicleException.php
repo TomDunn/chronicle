@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Exceptions;
+namespace Faest\Chronicle\Exceptions;
 
-use Chronicle\Process\Contracts\HasRetryStatus;
+use Faest\Chronicle\Contracts\HasRetryStatus;
 use Throwable;
 
 /**

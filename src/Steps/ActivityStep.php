@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Steps;
+namespace Faest\Chronicle\Steps;
 
-use Chronicle\Process\Contracts\HasRetryStatus;
-use Chronicle\Process\Data\ProcessHandle;
-use Chronicle\Process\Enums\EntryType;
-use Chronicle\Process\Exceptions\ActivityException;
 use Closure;
+use Faest\Chronicle\Contracts\HasRetryStatus;
+use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Exceptions\ActivityException;
 use Throwable;
 
 final class ActivityStep extends Step

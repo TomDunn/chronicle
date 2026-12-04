@@ -2,6 +2,6 @@
 
 declare(strict_types=1);
 
-use Chronicle\Process\Tests\TestCase;
+use Faest\Chronicle\Tests\TestCase;
 
 uses(TestCase::class)->in(__DIR__);

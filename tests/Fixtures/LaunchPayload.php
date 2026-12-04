@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Tests\Fixtures;
+namespace Faest\Chronicle\Tests\Fixtures;
 
-use Chronicle\Process\Contracts\Payload;
+use Faest\Chronicle\Contracts\Payload;
 
 final class LaunchPayload implements Payload
 {

@@ -3,11 +3,11 @@
 </div>
 
 <p align="center">
-    <a href="https://packagist.org/packages/tomdunn/chronicle"><img src="https://img.shields.io/packagist/v/tomdunn/chronicle.svg?style=flat-square" alt="Packagist"></a>
-    <a href="https://packagist.org/packages/tomdunn/chronicle"><img src="https://img.shields.io/packagist/php-v/tomdunn/chronicle.svg?style=flat-square" alt="PHP from Packagist"></a>
-    <a href="https://packagist.org/packages/tomdunn/chronicle"><img src="https://badge.laravel.cloud/badge/tomdunn/chronicle?style=flat" alt="Laravel versions"></a>
+    <a href="https://packagist.org/packages/faest/chronicle"><img src="https://img.shields.io/packagist/v/faest/chronicle.svg?style=flat-square" alt="Packagist"></a>
+    <a href="https://packagist.org/packages/faest/chronicle"><img src="https://img.shields.io/packagist/php-v/faest/chronicle.svg?style=flat-square" alt="PHP from Packagist"></a>
+    <a href="https://packagist.org/packages/faest/chronicle"><img src="https://badge.laravel.cloud/badge/faest/chronicle?style=flat" alt="Laravel versions"></a>
     <a href="https://github.com/tomdunn/chronicle/actions"><img alt="GitHub Workflow Status (main)" src="https://img.shields.io/github/actions/workflow/status/tomdunn/chronicle/tests.yml?branch=main&label=Tests&style=flat-square"></a>
-    <a href="https://packagist.org/packages/tomdunn/chronicle"><img src="https://img.shields.io/packagist/dt/tomdunn/chronicle.svg?style=flat-square" alt="Total Downloads"></a>
+    <a href="https://packagist.org/packages/faest/chronicle"><img src="https://img.shields.io/packagist/dt/faest/chronicle.svg?style=flat-square" alt="Total Downloads"></a>
 </p>
 
 Orchestration for business processes
@@ -17,7 +17,7 @@ Orchestration for business processes
 You can install the package via Composer:
 
 ```bash
-composer require tomdunn/chronicle
+composer require faest/chronicle
 ```
 
 You may publish all of the package's resources at once:
@@ -55,20 +55,20 @@ php artisan vendor:publish --tag="chronicle-assets"
 
 ## Usage
 
-Implement `Chronicle\Process\Contracts\Process` and yield activities and waits created with `Chronicle\Process\Steps` from its `run()` method.
+Implement `Faest\Chronicle\Contracts\Process` and yield activities and waits created with `Faest\Chronicle\Steps` from its `run()` method.
 
 Import the Chronicle facade to register and launch a process:
 
 ```php
 use App\Processes\ApprovalProcess;
-use Chronicle\Process\Facades\Chronicle;
+use Faest\Chronicle\Facades\Chronicle;
 
 Chronicle::registerProcess(ApprovalProcess::class);
 
 $handle = Chronicle::launch(ApprovalProcess::class, ['request_id' => 123], key: 'approval-123');
 ```
 
-The facade and `app(\Chronicle\Process\Chronicle::class)` share the same singleton and process registry.
+The facade and `app(\Faest\Chronicle\Chronicle::class)` share the same singleton and process registry.
 
 Activity date results preserve their concrete type, microseconds, and timezone name during replay.
 Supported types are `DateTime`, `DateTimeImmutable`, `Carbon\Carbon`, `Carbon\CarbonImmutable`, and `Illuminate\Support\Carbon`.
@@ -92,6 +92,8 @@ The scheduler picks up suspended instances waiting for a matching signal. Signal
 
 Run `php artisan chronicle:list` to see active instances and their latest recorded steps. See the [operator command reference](docs/operational-commands.md#listing-process-instances) for filters and examples.
 
+Run `php artisan chronicle:show --id=INSTANCE_ID` to inspect an instance and its journal. You can also [look it up by process type and key](docs/operational-commands.md#inspecting-a-process-instance).
+
 ### Launching from Artisan
 
 ```bash
@@ -99,6 +101,10 @@ php artisan chronicle:launch purchase-approval --payload='{"request_id":123}' --
 ```
 
 The command records the launch, dispatches the first execution on Laravel's default queue after the database commits, and prints the instance ID. Both options are optional. See [launching a process](docs/operational-commands.md#launching-a-process).
+
+### Running the scheduler
+
+Run `php artisan chronicle:schedule` in the foreground to dispatch eligible suspended instances and recover expired execution claims. Press Ctrl+C to stop it. See [running the scheduler](docs/operational-commands.md#running-the-scheduler).
 
 ## Changelog
 

@@ -21,6 +21,15 @@ php artisan chronicle:list --active=all --status=failed --process=purchase-appro
 
 The table shows the instance ID, process type and version, key, status, active flag, wait conditions, and creation and update times. The latest step is the activity, wait, or signal wait with the highest recorded sequence for that instance.
 
+## Inspecting a process instance
+
+```bash
+php artisan chronicle:show --id=INSTANCE_ID
+php artisan chronicle:show --process=purchase-approval --key=order-19
+```
+
+Look up any instance by ID. A process type and key select the active instance if there is one, or the most recently created inactive instance. The output includes the instance metadata, document, result, and every journal entry in recorded order, including payloads and links between entries.
+
 ## Launching a process
 
 ```bash
@@ -33,5 +42,20 @@ Pass a registered process type or its fully qualified class name. `--payload` ac
 `Chronicle::launch()` records a new instance as `pending` and dispatches its first execution on Laravel's default queue after the database transaction commits. Run `php artisan queue:work` to process the job on an asynchronous queue connection. With the `sync` connection, the job runs inline when the transaction commits.
 
 ## Sending a signal
+
+```bash
+php artisan chronicle:signal approval-submitted --id=INSTANCE_ID --payload='{"decision":"approve"}'
+php artisan chronicle:signal approval-submitted --process=purchase-approval --key=approval-123
+```
+
+Target an active instance with `--id` or by supplying both `--process` and `--key`. The optional `--payload` accepts a JSON object or array. The command records the signal and prints the instance ID. The scheduler dispatches suspended instances waiting for a matching signal.
+
+## Running the scheduler
+
+```bash
+php artisan chronicle:schedule
+```
+
+The scheduler runs in the foreground, dispatching eligible suspended instances and recovering expired execution claims. Press Ctrl+C to stop it. With an asynchronous queue connection, run `php artisan queue:work` in a separate terminal to process the jobs.
 
 ## Resuming a process

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Chronicle\Process\Contracts;
+namespace Faest\Chronicle\Contracts;
 
 use JsonSerializable;
 
