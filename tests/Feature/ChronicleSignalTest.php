@@ -5,8 +5,11 @@ declare(strict_types=1);
 use Faest\Chronicle\Data\ArrayPayload;
 use Faest\Chronicle\Data\CommonScalarPayload;
 use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Data\SignalDelivered;
+use Faest\Chronicle\Data\SignalReceived;
 use Faest\Chronicle\Enums\EntryType;
 use Faest\Chronicle\Enums\ExecutionOutcome;
+use Faest\Chronicle\Enums\SignalDeliveryOutcome;
 use Faest\Chronicle\Exceptions\SignalTimeoutException;
 use Faest\Chronicle\Executor;
 use Faest\Chronicle\Facades\Chronicle;
@@ -49,14 +52,54 @@ it('reports when an Artisan signal targets a missing instance', function (): voi
     expect(JournalEntry::query()->count())->toBe(0);
 });
 
-it('delivers a typed signal to the matching wait through the scheduler', function (): void {
+it('records a signal only once per instance and name even after consumption', function (): void {
+    travelTo(new DateTimeImmutable('2026-12-07 12:00:00.100000'));
+    $handle = launchExecutorProcess(fn (): array => []);
+    $other = Chronicle::launch(ExecutorProcess::class, [], key: 'another-instance');
+    $signals = JournalEntry::query()->where('entry_type', EntryType::Signal);
+
+    $delivery = Chronicle::signalOnce('approved', instanceId: $handle->id(), payload: ['decision' => 'first']);
+    expect($delivery)->toBeInstanceOf(SignalDelivered::class)
+        ->and($delivery->processHandle->id())->toBe($handle->id())
+        ->and($delivery->signalDeliveryOutcome)->toBe(SignalDeliveryOutcome::Delivered);
+
+    $signal = $signals->sole();
+    $original = $signal->getRawOriginal();
+
+    travelTo(now()->addSecond());
+    $duplicate = Chronicle::signalOnce('approved', process: $handle->type(), key: $handle->key(), payload: ['decision' => 'second']);
+    expect($duplicate->processHandle->id())->toBe($handle->id())
+        ->and($duplicate->signalDeliveryOutcome)->toBe(SignalDeliveryOutcome::PreviouslyDelivered)
+        ->and($signals->sole()->getRawOriginal())->toBe($original);
+
+    $wait = JournalEntry::query()->create([
+        'process_instance_id' => $handle->id(),
+        'entry_type' => EntryType::SignalWait,
+        'step_key' => 'approval',
+        'sequence' => 1,
+    ]);
+    $signal->update(['consumed_by' => $wait->id]);
+    $duplicate = Chronicle::signalOnce('approved', instanceId: $handle->id(), payload: ['decision' => 'third']);
+
+    expect($duplicate->signalDeliveryOutcome)->toBe(SignalDeliveryOutcome::PreviouslyDelivered)
+        ->and($signals->sole()->getRawOriginal())->toBe(array_replace($original, ['consumed_by' => $wait->id]))
+        ->and($signal->payload)->toBe(['decision' => 'first']);
+
+    Chronicle::signalOnce('rejected', instanceId: $handle->id());
+    Chronicle::signalOnce('approved', instanceId: $other->id());
+
+    expect($signals->count())->toBe(3);
+});
+
+it('delivers the typed signal in an envelope with its recorded timestamp through the scheduler', function (): void {
     Queue::fake();
     travelTo(new DateTimeImmutable('2026-12-07 12:00:00.100000'));
     $deadline = now()->addMilliseconds(400)->toImmutable();
-    $handle = launchExecutorProcess(function () use ($deadline): Generator {
-        $signal = yield Steps::awaitSignal('approval', 'approved', deadline: $deadline);
+    $received = null;
+    $handle = launchExecutorProcess(function () use ($deadline, &$received): Generator {
+        $received = yield Steps::awaitSignal('approval', 'approved', deadline: $deadline);
 
-        return $signal->jsonSerialize();
+        return $received->payload->jsonSerialize();
     });
     $executor = app(Executor::class);
     $scheduler = app(Scheduler::class);
@@ -91,6 +134,9 @@ it('delivers a typed signal to the matching wait through the scheduler', functio
     expect($scheduler->dispatchEligibleProcesses())->toBe(1);
     Queue::assertPushed(ExecuteProcess::class, 2);
     expect($executor->execute($target)->result)->toBe(['decision' => 'approve'])
+        ->and($received)->toBeInstanceOf(SignalReceived::class)
+        ->and($received->payload)->toBeInstanceOf(LaunchPayload::class)
+        ->and($received->receivedAt)->toEqual($record->recorded_at)
         ->and($record->fresh()->consumed_by)->toBe(JournalEntry::query()->where('entry_type', EntryType::SignalWait)->sole()->id);
 });
 
@@ -155,7 +201,7 @@ it('buffers a signal without a payload for the active instance with a given proc
     $handler = function (): Generator {
         $signal = yield Steps::awaitSignal('approval', 'approved');
 
-        return ['received' => $signal === null];
+        return ['received' => $signal instanceof SignalReceived && $signal->payload === null];
     };
     $old = launchExecutorProcess($handler);
     ProcessInstance::query()->whereKey($old->id())->update(['active' => false, 'status' => 'completed']);
@@ -179,7 +225,7 @@ it('delivers common scalar signal payloads without dropping falsy values', funct
     $handle = launchExecutorProcess(function (): Generator {
         $signal = yield Steps::awaitSignal('approval', 'approved');
 
-        return $signal->value();
+        return $signal->payload->value();
     });
 
     Chronicle::signal('approved', instanceId: $handle->id(), payload: $value);

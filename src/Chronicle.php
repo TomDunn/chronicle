@@ -9,11 +9,14 @@ use Faest\Chronicle\Contracts\Process;
 use Faest\Chronicle\Data\ArrayPayload;
 use Faest\Chronicle\Data\CommonScalarPayload;
 use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Data\SignalDelivered;
 use Faest\Chronicle\Enums\EntryType;
+use Faest\Chronicle\Enums\SignalDeliveryOutcome;
 use Faest\Chronicle\Exceptions\InvalidPayloadException;
 use Faest\Chronicle\Jobs\ExecuteProcess;
 use Faest\Chronicle\Models\JournalEntry;
 use Faest\Chronicle\Models\ProcessInstance;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -191,25 +194,10 @@ final class Chronicle
             throw new InvalidArgumentException('The signal name cannot be blank.');
         }
 
-        $byId = $instanceId !== null && $instanceId !== '' && $process === null && $key === null;
-        $byKey = $instanceId === null && $process !== null && $process !== '' && $key !== null && $key !== '';
-
-        if (! $byId && ! $byKey) {
-            throw new InvalidArgumentException('Address the signal by instance ID or by process and key.');
-        }
+        $this->validateProcessLocator($instanceId, $process, $key);
 
         return DB::connection()->transaction(function () use ($signalName, $instanceId, $process, $key, $payload): ?ProcessHandle {
-            $instances = ProcessInstance::query()->where('active', true);
-
-            if ($instanceId !== null) {
-                $instances->whereKey($instanceId);
-            } else {
-                $registeredType = array_search($process, $this->processRegistry, true);
-                $instances->where('process_type', $registeredType === false ? $process : $registeredType)
-                    ->where('key', $key);
-            }
-
-            $instance = $instances->lockForUpdate()->first();
+            $instance = $this->locateInstance($instanceId, $process, $key)->lockForUpdate()->first();
 
             if ($instance === null) {
                 return null;
@@ -226,6 +214,47 @@ final class Chronicle
             ]);
 
             return $instance->toHandle();
+        });
+    }
+
+    public function signalOnce(
+        string $signalName,
+        ?string $instanceId = null,
+        ?string $process = null,
+        ?string $key = null,
+        mixed $payload = null,
+    ): SignalDelivered {
+        if (trim($signalName) === '') {
+            throw new InvalidArgumentException('The signal name cannot be blank.');
+        }
+
+        $this->validateProcessLocator($instanceId, $process, $key);
+
+        return DB::connection()->transaction(function () use ($signalName, $instanceId, $process, $key, $payload): SignalDelivered {
+            $instance = $this->locateInstance($instanceId, $process, $key)->lockForUpdate()->firstOrFail();
+
+            $payload = $payload === null ? null : $this->toPayload($payload);
+
+            $existing = JournalEntry::query()
+                ->where('process_instance_id', $instance->id)
+                ->where('entry_type', EntryType::Signal)
+                ->where('step_key', $signalName)
+                ->first();
+
+            if (! $existing) {
+                JournalEntry::query()->create([
+                    'process_instance_id' => $instance->id,
+                    'entry_type' => EntryType::Signal,
+                    'step_key' => $signalName,
+                    'payload_type' => $payload?->type(),
+                    'payload' => $payload?->jsonSerialize(),
+                ]);
+            }
+
+            return new SignalDelivered(
+                $instance->toHandle(),
+                $existing ? SignalDeliveryOutcome::PreviouslyDelivered : SignalDeliveryOutcome::Delivered,
+            );
         });
     }
 
@@ -272,6 +301,40 @@ final class Chronicle
                 $instance->clearSuspensionConditions()->suspended()->save();
             }
         });
+    }
+
+    private function validateProcessLocator(
+        ?string $instanceId = null,
+        ?string $process = null,
+        ?string $key = null,
+    ): void {
+        $byId = $instanceId !== null && $instanceId !== '' && $process === null && $key === null;
+        $byKey = $instanceId === null && $process !== null && $process !== '' && $key !== null && $key !== '';
+
+        if (! $byId && ! $byKey) {
+            throw new InvalidArgumentException('Address the signal by instance ID or by process and key.');
+        }
+    }
+
+    /**
+     * @return Builder<ProcessInstance>
+     */
+    private function locateInstance(
+        ?string $instanceId = null,
+        ?string $process = null,
+        ?string $key = null,
+    ): Builder {
+        $instances = ProcessInstance::query()->where('active', true);
+
+        if ($instanceId !== null) {
+            $instances->whereKey($instanceId);
+        } else {
+            $registeredType = array_search($process, $this->processRegistry, true);
+            $instances->where('process_type', $registeredType === false ? $process : $registeredType)
+                ->where('key', $key);
+        }
+
+        return $instances;
     }
 
     // findInstanceById - returns a process instance if it exists, does not acquire locks

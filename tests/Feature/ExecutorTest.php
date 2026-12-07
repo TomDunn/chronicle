@@ -461,8 +461,10 @@ it('consumes each signal once and reuses its original wait association during re
         });
     }
 
-    $handle = launchExecutorProcess(function (Payload $input): Generator {
-        yield Steps::awaitSignal('first-approval', 'approved');
+    $firstReceiptTimes = [];
+    $handle = launchExecutorProcess(function (Payload $input) use (&$firstReceiptTimes): Generator {
+        $firstSignal = yield Steps::awaitSignal('first-approval', 'approved');
+        $firstReceiptTimes[] = $firstSignal->receivedAt->format('Y-m-d H:i:s.u');
         yield Steps::awaitSignal('second-approval', 'approved');
 
         return ['approved' => true];
@@ -479,12 +481,15 @@ it('consumes each signal once and reuses its original wait association during re
     expect($first->fresh()->consumed_by)->toBe($firstWait->id)
         ->and(JournalEntry::query()->where('consumed_by', $secondWait->id)->count())->toBe(0);
 
+    travelTo(now()->addSecond());
     $second = recordExecutorSignal($handle, 'approved', ['number' => 2]);
     ProcessInstance::query()->whereKey($handle->id())->update(['status' => 'pending']);
 
     app(Executor::class)->execute($handle);
 
+    $recordedAt = $first->recorded_at->format('Y-m-d H:i:s.u');
     expect(ProcessInstance::query()->sole()->status)->toBe('completed')
+        ->and($firstReceiptTimes)->toBe([$recordedAt, $recordedAt])
         ->and($first->fresh()->consumed_by)->toBe($firstWait->id)
         ->and($second->fresh()->consumed_by)->toBe($secondWait->id)
         ->and(JournalEntry::query()->where('consumed_by', $firstWait->id)->count())->toBe(1)

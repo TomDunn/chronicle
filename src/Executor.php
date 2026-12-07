@@ -13,6 +13,7 @@ use Faest\Chronicle\Data\CommonScalarPayload;
 use Faest\Chronicle\Data\ExceptionPayload;
 use Faest\Chronicle\Data\ExecutionSummary;
 use Faest\Chronicle\Data\ProcessHandle;
+use Faest\Chronicle\Data\SignalReceived;
 use Faest\Chronicle\Data\WaitPayload;
 use Faest\Chronicle\Enums\EntryType;
 use Faest\Chronicle\Enums\ExecutionOutcome;
@@ -637,18 +638,14 @@ final class Executor
             if ($signal === null) {
                 $outcome->throw(SignalTimeoutException::signalTimeout($instance->id, $wait->step_key, $deadline));
             } else {
-                $payload = $signal->payload;
-                $signalPayload = $payload === null ? null : $this->chronicle->deserializePayload(
-                    $signal->payload_type ?? throw new CorruptJournalException("Signal [{$signal->id}] is missing its payload type"),
-                    $payload,
-                );
+                $signalReceived = SignalReceived::make($signal);
 
                 if ($signal->consumed_by === null) {
                     $signal->consumed_by = $wait->id;
                     $signal->save();
                 }
 
-                $outcome->send($signalPayload);
+                $outcome->send($signalReceived);
             }
         } catch (Throwable $e) {
             $instance->clearClaims()->clearSuspensionConditions()->failed()->save();
