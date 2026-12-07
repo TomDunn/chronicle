@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Faest\Chronicle;
 
+use Carbon\CarbonImmutable;
 use Faest\Chronicle\Contracts\Payload;
 use Faest\Chronicle\Contracts\Process;
 use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\AwaitSignalPayload;
 use Faest\Chronicle\Data\CommonScalarPayload;
 use Faest\Chronicle\Data\ExceptionPayload;
 use Faest\Chronicle\Data\ExecutionSummary;
@@ -18,6 +20,7 @@ use Faest\Chronicle\Exceptions\ActivityException;
 use Faest\Chronicle\Exceptions\CorruptJournalException;
 use Faest\Chronicle\Exceptions\InvalidStepException;
 use Faest\Chronicle\Exceptions\ReplayException;
+use Faest\Chronicle\Exceptions\SignalTimeoutException;
 use Faest\Chronicle\Models\JournalEntry;
 use Faest\Chronicle\Models\ProcessInstance;
 use Faest\Chronicle\Steps\ActivityStep;
@@ -277,31 +280,10 @@ final class Executor
                             return new ExecutionSummary($instance->id, ExecutionOutcome::Suspended);
                         }
                     } elseif ($step->entryType === EntryType::SignalWait && $step instanceof AwaitSignalStep) {
-                        $signal = $signalInbox->firstWhere('consumed_by', $entry->id);
+                        $summary = $this->awaitSignal($instance, $outcome, $entry, $step->signalName, $signalInbox);
 
-                        if (! $signal) {
-                            $signal = $signalInbox->where('entry_type', EntryType::Signal->value)
-                                ->where('step_key', $step->signalName)
-                                ->whereNull('consumed_by')
-                                ->first();
-                        }
-
-                        if ($signal) {
-                            if (! $signal->consumed_by) {
-                                $signal->consumed_by = $entry->id;
-                                $signal->save();
-                            }
-
-                            $outcome->send($signal);
-                        } else {
-                            $instance->suspended_until = null;
-                            $instance->suspended_for_signals = [$step->signalName];
-                            $instance->status = 'suspended';
-                            $instance->claim_token = null;
-                            $instance->claim_expires_at = null;
-                            $instance->save();
-
-                            return new ExecutionSummary($instance->id, ExecutionOutcome::Suspended);
+                        if ($summary !== null) {
+                            return $summary;
                         }
                     }
                 } else {
@@ -472,32 +454,21 @@ final class Executor
                             $outcome->send(null);
                         }
                     } elseif ($step instanceof AwaitSignalStep) {
+                        $waitPayload = new AwaitSignalPayload($step->deadline);
                         $entry = JournalEntry::query()->create([
                             'process_instance_id' => $instance->id,
                             'description' => $step->description,
                             'step_key' => $step->stepKey,
                             'entry_type' => EntryType::SignalWait,
                             'sequence' => $sequence,
+                            'payload_type' => $waitPayload->type(),
+                            'payload' => $waitPayload->jsonSerialize(),
                         ]);
 
-                        $signal = $signalInbox->where('entry_type', EntryType::Signal->value)
-                            ->where('step_key', $step->signalName)
-                            ->whereNull('consumed_by')
-                            ->first();
+                        $summary = $this->awaitSignal($instance, $outcome, $entry, $step->signalName, $signalInbox);
 
-                        if ($signal) {
-                            $signal->consumed_by = $entry->id;
-                            $signal->save();
-                            $outcome->send($signal);
-                        } else {
-                            $instance->suspended_until = null;
-                            $instance->suspended_for_signals = [$step->signalName];
-                            $instance->status = 'suspended';
-                            $instance->claim_token = null;
-                            $instance->claim_expires_at = null;
-                            $instance->save();
-
-                            return new ExecutionSummary($instance->id, ExecutionOutcome::Suspended);
+                        if ($summary !== null) {
+                            return $summary;
                         }
                     } else {
                         throw InvalidStepException::unknownStep($instance->id, $step);
@@ -629,6 +600,72 @@ final class Executor
         if (! is_null($step->jitterMillis) && $step->jitterMillis < 0) {
             throw $invalidPolicy("Invalid jitter [{$step->jitterMillis}] - must be non-negative");
         }
+    }
+
+    /**
+     * @param  Generator<mixed, mixed, mixed, mixed>  $outcome
+     * @param  Collection<int, JournalEntry>  $signalInbox
+     */
+    private function awaitSignal(
+        ProcessInstance $instance,
+        Generator $outcome,
+        JournalEntry $wait,
+        string $signalName,
+        Collection $signalInbox,
+    ): ?ExecutionSummary {
+        $deadline = AwaitSignalPayload::fromPayload($wait->payload ?? [])->deadline;
+        $signal = $signalInbox->firstWhere('consumed_by', $wait->id)
+            ?? $signalInbox->first(static fn (JournalEntry $candidate): bool => $candidate->step_key === $signalName
+                && $candidate->consumed_by === null
+                && ($deadline === null || $candidate->recorded_at < $deadline));
+        $now = now();
+
+        if ($signal === null && ($deadline === null || $now < $deadline)) {
+            // The scheduler polls in whole seconds. Keep the exact cutoff in the journal.
+            $instance->suspended_until = $deadline === null
+                ? null
+                : CarbonImmutable::instance($deadline)->setTimezone($now->tzName)->ceilSecond();
+            $instance->suspended_for_signals = [$signalName];
+            $instance->clearClaims()->suspended()->save();
+
+            return new ExecutionSummary($instance->id, ExecutionOutcome::Suspended);
+        }
+
+        $instance->clearSuspensionConditions();
+
+        try {
+            if ($signal === null) {
+                $outcome->throw(SignalTimeoutException::signalTimeout($instance->id, $wait->step_key, $deadline));
+            } else {
+                $payload = $signal->payload;
+                $signalPayload = $payload === null ? null : $this->chronicle->deserializePayload(
+                    $signal->payload_type ?? throw new CorruptJournalException("Signal [{$signal->id}] is missing its payload type"),
+                    $payload,
+                );
+
+                if ($signal->consumed_by === null) {
+                    $signal->consumed_by = $wait->id;
+                    $signal->save();
+                }
+
+                $outcome->send($signalPayload);
+            }
+        } catch (Throwable $e) {
+            $instance->clearClaims()->clearSuspensionConditions()->failed()->save();
+            JournalEntry::query()->create([
+                'process_instance_id' => $instance->id,
+                'description' => 'Exception caught while advancing a signal wait',
+                'step_key' => $wait->step_key,
+                'sequence' => $wait->sequence,
+                'payload_type' => ExceptionPayload::TYPE,
+                'payload' => ExceptionPayload::make($e)->jsonSerialize(),
+                'entry_type' => EntryType::ProcessFailure,
+            ]);
+
+            return new ExecutionSummary($instance->id, ExecutionOutcome::Failed, error: $e);
+        }
+
+        return null;
     }
 
     private function stepHasUnresolvedProcessError(ProcessInstance $instance, JournalEntry $entry): bool

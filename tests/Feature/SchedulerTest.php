@@ -6,6 +6,7 @@ use Faest\Chronicle\Jobs\ExecuteProcess;
 use Faest\Chronicle\Models\JournalEntry;
 use Faest\Chronicle\Models\ProcessInstance;
 use Faest\Chronicle\Scheduler;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -98,6 +99,33 @@ it('dispatches eligible instances from the foreground scheduler command', functi
         ->toThrow(RuntimeException::class, 'Stop the scheduler test at its first idle sleep.');
 
     expect(schedulerQueuedInstanceIds())->toBe([$instance->id]);
+});
+
+it('builds scheduler queries for Db2 for i without a live database', function (): void {
+    config(['database.connections.db2-sql' => ['driver' => 'db2', 'name' => 'db2-sql']]);
+    DB::extend('db2-sql', fn (array $config): Connection => new Connection(
+        DB::connection('testing')->getPdo(),
+        config: $config,
+    ));
+
+    $queries = DB::usingConnection('db2-sql', fn (): array => DB::connection()->pretend(function (): void {
+        $scheduler = app(Scheduler::class);
+        $scheduler->dispatchEligibleProcesses();
+        $scheduler->sweepExpiredExecutionClaims();
+    }));
+
+    $lock = 'FOR READ ONLY WITH RS USE AND KEEP EXCLUSIVE LOCKS SKIP LOCKED DATA';
+
+    expect($queries)->toHaveCount(2)
+        ->and($queries[0]['query'])->toContain(
+            'JSON_TABLE(',
+            "'lax $[*]' COLUMNS (signal_name VARCHAR(255) PATH 'lax $')",
+            '"signals"."process_instance_id" = "process_instance"."id"',
+            '"signals"."entry_type"',
+            '"signals"."consumed_by" is null',
+            'awaited.signal_name = signals.step_key',
+        )->toEndWith($lock)
+        ->and($queries[1]['query'])->toEndWith($lock);
 });
 
 it('dispatches the execution job inside the current transaction', function (): void {

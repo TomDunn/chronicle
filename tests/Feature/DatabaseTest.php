@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -25,4 +26,12 @@ it('creates the columns for replaying steps and linking signals and resumes', fu
 it('starts each test from an empty schema', function (): void {
     expect(DB::table('process_instance')->count())->toBe(0)
         ->and(DB::table('process_journal_entry')->count())->toBe(0);
+});
+
+it('reads an empty suspended deadline as null and preserves real deadlines', function (): void {
+    $instance = new ProcessInstance;
+
+    expect($instance->setRawAttributes(['suspended_until' => ''])->suspended_until)->toBeNull()
+        ->and($instance->setRawAttributes(['suspended_until' => '2026-12-04 15:29:21.546'])->suspended_until?->format('Y-m-d H:i:s.v'))
+        ->toBe('2026-12-04 15:29:21.546');
 });

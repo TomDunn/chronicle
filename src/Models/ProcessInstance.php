@@ -55,6 +55,17 @@ class ProcessInstance extends Model
         ];
     }
 
+    /** @param array<string, mixed> $attributes */
+    public function setRawAttributes(array $attributes, $sync = false): static
+    {
+        // Db2 can return a blank deadline for SQL NULL, which Carbon would parse as now.
+        if (($attributes['suspended_until'] ?? null) === '') {
+            $attributes['suspended_until'] = null;
+        }
+
+        return parent::setRawAttributes($attributes, $sync);
+    }
+
     /** @return HasOne<JournalEntry, $this> */
     public function latestStep(): HasOne
     {

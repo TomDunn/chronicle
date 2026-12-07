@@ -32,6 +32,8 @@ class JournalEntry extends Model
 
     protected $table = 'process_journal_entry';
 
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     protected $guarded = [];
 
     /**
@@ -43,7 +45,20 @@ class JournalEntry extends Model
             'payload' => 'array',
             'recorded_at' => 'datetime',
             'entry_type' => EntryType::class,
+            'sequence' => 'int',
+            'attempt' => 'int',
         ];
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function setRawAttributes(array $attributes, $sync = false): static
+    {
+        // Db2's ODBC driver can hydrate a SQL NULL after a CLOB as an empty string.
+        if (($attributes['consumed_by'] ?? null) === '') {
+            $attributes['consumed_by'] = null;
+        }
+
+        return parent::setRawAttributes($attributes, $sync);
     }
 
     public static function getLastAttempt(string $instanceId, string $stepKey, int $sequence): int

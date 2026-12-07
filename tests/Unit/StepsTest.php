@@ -59,16 +59,21 @@ it('accepts an immutable deadline', function (): void {
 });
 
 it('keeps the signal name separate from the step identity and description', function (): void {
-    $step = Steps::awaitSignal('approval-decision', 'approved', description: 'Wait for approval');
+    $deadline = Carbon::parse('2026-11-06 12:30:00.123456');
+    $expected = DateTimeImmutable::createFromInterface($deadline);
+    $step = Steps::awaitSignal('approval-decision', 'approved', description: 'Wait for approval', deadline: $deadline);
+    $deadline->addDay();
 
     expect($step)->toBeInstanceOf(AwaitSignalStep::class)
         ->toBeInstanceOf(Step::class)
         ->and($step->stepKey)->toBe('approval-decision')
         ->and($step->signalName)->toBe('approved')
-        ->and($step->description)->toBe('Wait for approval');
+        ->and($step->description)->toBe('Wait for approval')
+        ->and($step->deadline)->toEqual($expected);
 });
 
 it('allows activities and signal waits without operator descriptions', function (): void {
     expect(Steps::activity('send-request', fn (): null => null)->description)->toBeNull()
-        ->and(Steps::awaitSignal('approval-decision', 'approved')->description)->toBeNull();
+        ->and(Steps::awaitSignal('approval-decision', 'approved')->description)->toBeNull()
+        ->and(Steps::awaitSignal('approval-decision', 'approved')->deadline)->toBeNull();
 });

@@ -27,7 +27,7 @@ final class DemoApprovalProcess implements Process
 
         return [
             'request_id' => $request['request_id'],
-            'decision' => $signal->payload['decision'] ?? null,
+            'decision' => $signal?->jsonSerialize()['decision'] ?? null,
         ];
     }
 }

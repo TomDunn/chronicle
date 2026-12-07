@@ -452,7 +452,15 @@ it('does not consume a matching signal belonging to another process instance', f
         ->and($signal->fresh()->consumed_by)->toBeNull();
 });
 
-it('consumes each signal once and reuses its original wait association during replay', function (): void {
+it('consumes each signal once and reuses its original wait association during replay', function (bool $hydrateBlankNulls): void {
+    if ($hydrateBlankNulls) {
+        JournalEntry::retrieved(static function (JournalEntry $entry): void {
+            if ($entry->entry_type === EntryType::Signal && $entry->getRawOriginal('consumed_by') === null) {
+                $entry->setRawAttributes(array_replace($entry->getAttributes(), ['consumed_by' => '']), sync: true);
+            }
+        });
+    }
+
     $handle = launchExecutorProcess(function (Payload $input): Generator {
         yield Steps::awaitSignal('first-approval', 'approved');
         yield Steps::awaitSignal('second-approval', 'approved');
@@ -481,7 +489,7 @@ it('consumes each signal once and reuses its original wait association during re
         ->and($second->fresh()->consumed_by)->toBe($secondWait->id)
         ->and(JournalEntry::query()->where('consumed_by', $firstWait->id)->count())->toBe(1)
         ->and(JournalEntry::query()->where('consumed_by', $secondWait->id)->count())->toBe(1);
-});
+})->with(['SQL NULL' => [false], 'Db2 blank after CLOB' => [true]]);
 
 it('fails replay when the next step key or type changes', function (Step $replacement): void {
     $deadline = now()->addHour()->toImmutable();

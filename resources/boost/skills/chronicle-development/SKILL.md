@@ -29,6 +29,7 @@ Use this skill when a Laravel application needs to integrate the Chronicle packa
 - Import `Faest\Chronicle\Steps` to construct activities, deadline waits, and signal waits for process generators.
 - Give every step a stable `stepKey`; use the optional `description` for operator-facing text.
 - `Steps::activity()` accepts a closure without executing it. `Steps::waitUntil()` captures a `DateTimeInterface` deadline as an immutable value. `Steps::awaitSignal()` accepts one signal name.
+- Yield `Steps::awaitSignal()` to receive the deserialized `Payload` or `null`. An optional `deadline:` limits delivery to signals recorded before that instant. Catch `Faest\Chronicle\Exceptions\SignalTimeoutException` inside the generator to handle a missed deadline.
 - Date activity results preserve their concrete class, microseconds, and timezone name. Supported classes are `DateTime`, `DateTimeImmutable`, `Carbon\Carbon`, `Carbon\CarbonImmutable`, and `Illuminate\Support\Carbon`; custom subclasses require an explicit `Payload` implementation.
 - Older datetime payloads without type metadata keep their previous Carbon decoding behavior; their original class and named timezone cannot be recovered.
 - Yield activities from `run()` so Chronicle can save their results and reuse them during replay.
@@ -40,6 +41,7 @@ Use this skill when a Laravel application needs to integrate the Chronicle packa
 - Run `php artisan chronicle:show --id=INSTANCE_ID` to inspect an instance and its full journal. `--process` and `--key` select the active instance or the newest inactive match.
 - Run `php artisan chronicle:launch purchase-approval --payload='{"request_id":123}' --key=approval-123` to launch a registered process and print its instance ID. Both options are optional, and `--payload` accepts a JSON object or array. `Chronicle::launch()` dispatches the first execution on Laravel's default queue after commit. Run `php artisan queue:work` for an asynchronous connection.
 - Run `php artisan chronicle:schedule` in the foreground to dispatch eligible suspended instances and recover expired execution claims. Press Ctrl+C to stop it. Use a separate queue worker with an asynchronous connection.
+- On Db2 for i, set the target schema on the host app's `db2` connection before running Chronicle's published migrations. Use the same connection for the scheduler and process execution.
 
 ## Rules, References, and Templates
 

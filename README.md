@@ -41,6 +41,8 @@ php artisan vendor:publish --tag="chronicle-migrations"
 php artisan migrate
 ```
 
+For Db2 for i, configure the host application's `db2` connection with the target schema and run the migrations on that connection. Chronicle uses the connection's current schema for its tables and indexes.
+
 ### Publishing the Views
 
 ```bash
@@ -87,6 +89,8 @@ Use `process: ApprovalProcess::class, key: 'approval-123'` to address the active
 Signal payloads accept arrays, `Payload` objects, and values supported by `CommonScalarPayload`. Omit the payload or pass `null` to send a signal without one.
 
 The scheduler picks up suspended instances waiting for a matching signal. Signals sent earlier stay available for a later `Steps::awaitSignal()` call.
+
+`Steps::awaitSignal('review', 'approval-submitted', deadline: $deadline)` accepts an optional deadline. The generator receives the deserialized `Payload` or `null` for a signal without a payload. For a timed wait, Chronicle accepts signals recorded before the deadline, even if the scheduler wakes later. If the deadline arrives first, the generator receives a `SignalTimeoutException`.
 
 ### Listing process instances
 

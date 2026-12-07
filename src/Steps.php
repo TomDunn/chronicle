@@ -55,7 +55,8 @@ final class Steps
         string $stepKey,
         string $signalName,
         ?string $description = null,
+        ?DateTimeInterface $deadline = null,
     ): AwaitSignalStep {
-        return new AwaitSignalStep($stepKey, $signalName, $description);
+        return new AwaitSignalStep($stepKey, $signalName, $description, $deadline);
     }
 }

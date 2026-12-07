@@ -7,6 +7,7 @@ use Faest\Chronicle\Data\CommonScalarPayload;
 use Faest\Chronicle\Data\ProcessHandle;
 use Faest\Chronicle\Enums\EntryType;
 use Faest\Chronicle\Enums\ExecutionOutcome;
+use Faest\Chronicle\Exceptions\SignalTimeoutException;
 use Faest\Chronicle\Executor;
 use Faest\Chronicle\Facades\Chronicle;
 use Faest\Chronicle\Jobs\ExecuteProcess;
@@ -17,6 +18,8 @@ use Faest\Chronicle\Steps;
 use Faest\Chronicle\Tests\Fixtures\ExecutorProcess;
 use Faest\Chronicle\Tests\Fixtures\LaunchPayload;
 use Illuminate\Support\Facades\Queue;
+
+use function Pest\Laravel\travelTo;
 
 require_once __DIR__.'/../Support/ExecutorFixtures.php';
 
@@ -48,15 +51,19 @@ it('reports when an Artisan signal targets a missing instance', function (): voi
 
 it('delivers a typed signal to the matching wait through the scheduler', function (): void {
     Queue::fake();
-    $handle = launchExecutorProcess(function (): Generator {
-        $signal = yield Steps::awaitSignal('approval', 'approved');
+    travelTo(new DateTimeImmutable('2026-12-07 12:00:00.100000'));
+    $deadline = now()->addMilliseconds(400)->toImmutable();
+    $handle = launchExecutorProcess(function () use ($deadline): Generator {
+        $signal = yield Steps::awaitSignal('approval', 'approved', deadline: $deadline);
 
-        return $signal->payload;
+        return $signal->jsonSerialize();
     });
     $executor = app(Executor::class);
     $scheduler = app(Scheduler::class);
 
     expect($executor->execute($handle)->outcome)->toBe(ExecutionOutcome::Suspended);
+    $wait = JournalEntry::query()->where('entry_type', EntryType::SignalWait)->sole();
+    expect($wait->payload['deadline'])->toBe($deadline->format('Y-m-d\TH:i:s.uP'));
 
     Chronicle::signal('unrelated', instanceId: $handle->id(), payload: ['ignored' => true]);
     $unrelated = JournalEntry::query()->where('entry_type', EntryType::Signal)->sole();
@@ -80,17 +87,75 @@ it('delivers a typed signal to the matching wait through the scheduler', functio
         ->and($record->consumed_by)->toBeNull();
     Queue::assertPushed(ExecuteProcess::class, 1);
 
+    travelTo($deadline->modify('+1 second'));
     expect($scheduler->dispatchEligibleProcesses())->toBe(1);
     Queue::assertPushed(ExecuteProcess::class, 2);
     expect($executor->execute($target)->result)->toBe(['decision' => 'approve'])
         ->and($record->fresh()->consumed_by)->toBe(JournalEntry::query()->where('entry_type', EntryType::SignalWait)->sole()->id);
 });
 
+it('throws a signal timeout for a signal at or after the deadline without consuming it', function (bool $replaying, int $delayMicros): void {
+    travelTo(new DateTimeImmutable('2026-12-07 12:00:00.100000'));
+    $deadline = now()->addMilliseconds(400)->toImmutable();
+    $handle = launchExecutorProcess(function () use ($deadline): Generator {
+        try {
+            yield Steps::awaitSignal('approval', 'approved', deadline: $deadline);
+        } catch (SignalTimeoutException) {
+            return ['timed_out' => true];
+        }
+
+        return ['timed_out' => false];
+    });
+    $executor = app(Executor::class);
+
+    if ($replaying) {
+        expect($executor->execute($handle)->outcome)->toBe(ExecutionOutcome::Suspended);
+    }
+
+    travelTo($deadline->modify("+{$delayMicros} microseconds"));
+    Chronicle::signal('approved', instanceId: $handle->id(), payload: ['decision' => 'approve']);
+
+    if ($replaying) {
+        expect(app(Scheduler::class)->dispatchEligibleProcesses())->toBe(1);
+    }
+
+    expect($executor->execute($handle)->result)->toBe(['timed_out' => true])
+        ->and(JournalEntry::query()->where('entry_type', EntryType::Signal)->sole()->consumed_by)->toBeNull();
+})->with(['on first execution' => [false], 'on replay' => [true]])
+    ->with(['at the deadline' => [0], 'after the deadline' => [100000]]);
+
+it('keeps the recorded deadline on an early replay and fails at the deadline if the timeout escapes', function (): void {
+    travelTo(new DateTimeImmutable('2026-12-07 12:00:00'));
+    $deadline = now()->addSecond()->toImmutable();
+    $declaredDeadline = $deadline;
+    $handle = launchExecutorProcess(function () use (&$declaredDeadline): Generator {
+        yield Steps::awaitSignal('approval', 'approved', deadline: $declaredDeadline);
+    });
+    $executor = app(Executor::class);
+    $instance = ProcessInstance::query()->sole();
+
+    expect($executor->execute($handle)->outcome)->toBe(ExecutionOutcome::Suspended);
+    $declaredDeadline = $deadline->modify('+1 day');
+    $instance->refresh()->update(['status' => 'pending']);
+    expect($executor->execute($handle)->outcome)->toBe(ExecutionOutcome::Suspended)
+        ->and($instance->refresh()->suspended_until)->toEqual($deadline);
+
+    travelTo($deadline);
+    expect(app(Scheduler::class)->dispatchEligibleProcesses())->toBe(1);
+    $summary = $executor->execute($handle);
+    $failure = JournalEntry::query()->where('entry_type', EntryType::ProcessFailure)->sole();
+
+    expect($summary->outcome)->toBe(ExecutionOutcome::Failed)
+        ->and($summary->error)->toBeInstanceOf(SignalTimeoutException::class)
+        ->and($failure->step_key)->toBe('approval')
+        ->and($failure->sequence)->toBe(1);
+});
+
 it('buffers a signal without a payload for the active instance with a given process and key', function (string $process): void {
     $handler = function (): Generator {
         $signal = yield Steps::awaitSignal('approval', 'approved');
 
-        return ['received' => $signal->payload === null];
+        return ['received' => $signal === null];
     };
     $old = launchExecutorProcess($handler);
     ProcessInstance::query()->whereKey($old->id())->update(['active' => false, 'status' => 'completed']);
@@ -114,7 +179,7 @@ it('delivers common scalar signal payloads without dropping falsy values', funct
     $handle = launchExecutorProcess(function (): Generator {
         $signal = yield Steps::awaitSignal('approval', 'approved');
 
-        return CommonScalarPayload::fromPayload($signal->payload)->value();
+        return $signal->value();
     });
 
     Chronicle::signal('approved', instanceId: $handle->id(), payload: $value);

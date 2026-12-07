@@ -11,6 +11,9 @@ use Faest\Chronicle\Console\Commands\ResumeProcessCommand;
 use Faest\Chronicle\Console\Commands\ScheduleProcessesCommand;
 use Faest\Chronicle\Console\Commands\ShowProcessCommand;
 use Faest\Chronicle\Console\Commands\SignalProcessCommand;
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\CommonScalarPayload;
+use Faest\Chronicle\Data\ExceptionPayload;
 use Illuminate\Support\ServiceProvider;
 
 class ProcessServiceProvider extends ServiceProvider
@@ -22,7 +25,10 @@ class ProcessServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/../config/chronicle.php', 'chronicle');
 
-        $this->app->singleton(Chronicle::class);
+        $this->app->singleton(Chronicle::class, static fn (): Chronicle => (new Chronicle)
+            ->registerPayload(ArrayPayload::class)
+            ->registerPayload(CommonScalarPayload::class)
+            ->registerPayload(ExceptionPayload::class));
     }
 
     /**

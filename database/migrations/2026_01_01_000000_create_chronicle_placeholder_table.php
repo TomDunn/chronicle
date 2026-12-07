@@ -6,19 +6,27 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('process_instance', function (Blueprint $table) {
+        $driver = DB::connection()->getDriverName();
+        $isDb2 = str_contains($driver, 'db2');
+        $statuses = ['pending', 'suspended', 'running', 'failed', 'completed'];
+
+        Schema::create('process_instance', function (Blueprint $table) use ($isDb2, $statuses) {
             $table->ulid('id')->primary();
             $table->string('process_type');
             $table->string('process_version')->nullable(true);
             $table->string('key')->nullable(true);
             $table->boolean('active')->index(true);
-            $table->enum('status', ['pending', 'suspended', 'running', 'failed', 'completed']);
+
+            if ($isDb2) {
+                $table->rawColumn('status', "varchar(16) check (status in ('".implode("', '", $statuses)."'))");
+            } else {
+                $table->enum('status', $statuses);
+            }
             $table->uuid('claim_token')->nullable(true);
             $table->timestamp('claim_expires_at')->nullable(true);
             $table->jsonb('document');
@@ -28,8 +36,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        if (Str::contains(DB::connection()->getDriverName(), ['db2', 'sqlite'])) {
-            // DB::statement("CREATE UNIQUE INDEX process_instance_active_key_unique ON process_instance(key) WHERE active = 'true';");
+        if ($isDb2 || $driver === 'sqlite') {
             DB::statement('
                 CREATE UNIQUE INDEX process_instance_active_key_unique
                 ON process_instance (process_type, key)
@@ -44,7 +51,8 @@ return new class extends Migration
         }
 
         Schema::create('process_journal_entry', function (Blueprint $table) {
-            $table->ulid('id')->primary();
+            $table->ulid('id');
+            $table->primary('id');
             $table->foreignUlid('process_instance_id')
                 ->index(true)
                 ->nullable(false)
@@ -73,7 +81,7 @@ return new class extends Migration
                 ->index(true)
                 ->nullable(true)
                 ->constrained('process_journal_entry', 'id');
-            $table->timestamp('recorded_at');
+            $table->timestamp('recorded_at', precision: 6);
         });
 
         DB::statement('
