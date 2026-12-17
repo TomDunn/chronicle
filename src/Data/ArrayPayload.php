@@ -6,21 +6,25 @@ namespace Faest\Chronicle\Data;
 
 use Faest\Chronicle\Contracts\Payload;
 
+/** @template-covariant TData of array<array-key, mixed> = array<array-key, mixed> */
 final class ArrayPayload implements Payload
 {
     /**
-     * @param  array<string, mixed>  $payload
+     * @param  TData  $payload
      */
     public function __construct(
         private array $payload,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $payload
+     * @template TInput of array<array-key, mixed>
+     *
+     * @param  TInput  $payload
+     * @return self<TInput>
      */
-    public static function make(array $payload): static
+    public static function make(array $payload): self
     {
-        return new ArrayPayload($payload);
+        return new self($payload);
     }
 
     public static function type(): string
@@ -29,7 +33,7 @@ final class ArrayPayload implements Payload
     }
 
     /**
-     * @return array<mixed>
+     * @return TData
      */
     public function jsonSerialize(): array
     {
@@ -37,7 +41,7 @@ final class ArrayPayload implements Payload
     }
 
     /**
-     * @return array<string, mixed>
+     * @return TData
      */
     public function value(): array
     {
@@ -47,9 +51,12 @@ final class ArrayPayload implements Payload
     /**
      * Deserialize JSON into a typed payload instance.
      *
-     * @param  array<string, mixed>  $data
+     * @template TInput of array<array-key, mixed>
+     *
+     * @param  TInput  $data
+     * @return self<TInput>
      */
-    public static function fromPayload(array $data): static
+    public static function fromPayload(array $data): self
     {
         return self::make($data);
     }

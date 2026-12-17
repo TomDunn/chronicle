@@ -6,11 +6,8 @@ namespace Faest\Chronicle;
 
 use Faest\Chronicle\Jobs\ExecuteProcess;
 use Faest\Chronicle\Models\ProcessInstance;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
-use LogicException;
 
 final class Scheduler
 {
@@ -50,15 +47,7 @@ final class Scheduler
                 ->where('active', true)
                 ->whereNull('claim_token')
                 ->where('status', 'suspended')
-                ->where(function (Builder $query) {
-                    $query
-                        ->where(function (Builder $q) {
-                            $q->whereNull('suspended_until')
-                                ->whereNull('suspended_for_signals');
-                        })
-                        ->orWhere('suspended_until', '<=', now())
-                        ->orWhereExists($this->matchUnconsumedSignal(...));
-                })
+                ->readyToResume()
                 ->lock($this->claimLock())
                 ->orderBy('id', 'asc')
                 ->limit($batchSize)
@@ -91,41 +80,6 @@ final class Scheduler
 
             return $instances->count();
         });
-    }
-
-    private function matchUnconsumedSignal(QueryBuilder $signals): void
-    {
-        $signals->selectRaw('1')
-            ->from('process_journal_entry as signals')
-            ->whereColumn('signals.process_instance_id', 'process_instance.id')
-            ->where('signals.entry_type', 'signal')
-            ->whereNull('signals.consumed_by');
-
-        $driver = DB::connection()->getDriverName();
-
-        if (str_contains($driver, 'db2')) {
-            $signals->whereRaw(<<<'SQL'
-                EXISTS (
-                    SELECT 1
-                    FROM JSON_TABLE(
-                        process_instance.suspended_for_signals,
-                        'lax $[*]' COLUMNS (signal_name VARCHAR(255) PATH 'lax $')
-                    ) AS awaited
-                    WHERE awaited.signal_name = signals.step_key
-                )
-                SQL);
-
-            return;
-        }
-
-        $signalValue = match ($driver) {
-            'sqlite' => 'signals.step_key',
-            'pgsql' => 'to_jsonb(signals.step_key)',
-            'mysql', 'mariadb' => 'JSON_QUOTE(signals.step_key)',
-            default => throw new LogicException('Unsupported database driver'),
-        };
-
-        $signals->whereJsonContains('process_instance.suspended_for_signals', DB::raw($signalValue));
     }
 
     private function claimLock(): string

@@ -29,6 +29,7 @@ use Faest\Chronicle\Steps\AwaitSignalStep;
 use Faest\Chronicle\Steps\Step;
 use Faest\Chronicle\Steps\WaitUntilStep;
 use Generator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,26 +43,30 @@ final class Executor
         private Steps $steps,
     ) {}
 
-    public function execute(ProcessHandle $handle): ExecutionSummary
+    public function execute(ProcessHandle $handle, bool $includeSuspended = false): ExecutionSummary
     {
-        $process = $this->chronicle->resolveProcess($handle->type());
+        $process = $includeSuspended ? null : $this->chronicle->resolveProcess($handle->type());
 
-        // claim instance by generating a uuid
         $claim = Str::uuid()->toString();
-        // do a conditional update on process instance where claim token is missing, active is true and status pending
-        // and process instance equals the one on the handle. Attempt to set the claim
-        // token to the generated uuid, the status to running, and the claim expiry as
-        // now() + some fixed amount such as 5 minutes for now the expiry will be configured more in the future.
-        $claimed = ProcessInstance::query()
-            ->where('id', $handle->id)
+        $instanceToClaim = ProcessInstance::query()
+            ->whereKey($handle->id)
             ->whereNull('claim_token')
-            ->where('active', true)
-            ->where('status', 'pending')
-            ->update([
-                'claim_token' => $claim,
-                'claim_expires_at' => now()->addMinutes(5),
-                'status' => 'running',
-            ]);
+            ->where('active', true);
+
+        if ($includeSuspended) {
+            $instanceToClaim->where(function (Builder $query) {
+                $query->where('status', 'pending')
+                    ->orWhere(fn (Builder $query) => $query->where('status', 'suspended')->readyToResume());
+            });
+        } else {
+            $instanceToClaim->where('status', 'pending');
+        }
+
+        $claimed = $instanceToClaim->update([
+            'claim_token' => $claim,
+            'claim_expires_at' => now()->addMinutes(5),
+            'status' => 'running',
+        ]);
 
         if (! $claimed) {
             return new ExecutionSummary($handle->id, ExecutionOutcome::Skipped);
@@ -85,6 +90,8 @@ final class Executor
                     if (! $instance) {
                         return new ExecutionSummary($handle->id, ExecutionOutcome::Skipped);
                     }
+
+                    $process ??= $this->chronicle->resolveProcess($handle->type());
 
                     return $this->executeInTransaction($instance, $claim, $process);
                 } catch (Throwable $e) {

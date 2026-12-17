@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Faest\Chronicle\Data;
 
 use DateTimeInterface;
+use Faest\Chronicle\Contracts\Payload;
 use Faest\Chronicle\Exceptions\CorruptJournalException;
 use Faest\Chronicle\Facades\Chronicle;
 use Faest\Chronicle\Models\JournalEntry;
 
+/** @template-covariant TPayload of Payload|null = Payload|null */
 final readonly class SignalReceived
 {
+    /** @param TPayload $payload */
     public function __construct(
         public DateTimeInterface $receivedAt,
         public mixed $payload,
@@ -18,7 +21,8 @@ final readonly class SignalReceived
         //
     }
 
-    public static function make(JournalEntry $signal): static
+    /** @return self<Payload|null> */
+    public static function make(JournalEntry $signal): self
     {
         $payload = $signal->payload;
 

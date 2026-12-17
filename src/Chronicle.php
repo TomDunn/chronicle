@@ -13,12 +13,17 @@ use Faest\Chronicle\Data\SignalDelivered;
 use Faest\Chronicle\Enums\EntryType;
 use Faest\Chronicle\Enums\SignalDeliveryOutcome;
 use Faest\Chronicle\Exceptions\InvalidPayloadException;
+use Faest\Chronicle\Exceptions\SignalConflictException;
 use Faest\Chronicle\Jobs\ExecuteProcess;
 use Faest\Chronicle\Models\JournalEntry;
 use Faest\Chronicle\Models\ProcessInstance;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Json;
+use Illuminate\Database\Eloquent\JsonEncodingException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use stdClass;
 
 final class Chronicle
 {
@@ -224,38 +229,121 @@ final class Chronicle
         ?string $key = null,
         mixed $payload = null,
     ): SignalDelivered {
+        return $this->recordSignalOnce($signalName, $instanceId, $process, $key, $payload);
+    }
+
+    /** @throws SignalConflictException */
+    public function signalOnceAndProcess(
+        string $signalName,
+        ?string $instanceId = null,
+        ?string $process = null,
+        ?string $key = null,
+        mixed $payload = null,
+    ): SignalDelivered {
+        $connection = DB::connection();
+        $delivery = $this->recordSignalOnce($signalName, $instanceId, $process, $key, $payload, forProcessing: true);
+        $handle = $delivery->processHandle;
+
+        if ($connection->transactionLevel() > 0) {
+            $connection->afterCommit(fn () => app(Executor::class)->execute($handle, includeSuspended: true));
+
+            return $delivery;
+        }
+
+        $summary = app(Executor::class)->execute($handle, includeSuspended: true);
+        $instance = ProcessInstance::query()->useWritePdo()->findOrFail($handle->id());
+
+        return new SignalDelivered($instance->toHandle(), $delivery->signalDeliveryOutcome, $summary);
+    }
+
+    private function recordSignalOnce(
+        string $signalName,
+        ?string $instanceId,
+        ?string $process,
+        ?string $key,
+        mixed $payload,
+        bool $forProcessing = false,
+    ): SignalDelivered {
         if (trim($signalName) === '') {
             throw new InvalidArgumentException('The signal name cannot be blank.');
         }
 
         $this->validateProcessLocator($instanceId, $process, $key);
 
-        return DB::connection()->transaction(function () use ($signalName, $instanceId, $process, $key, $payload): SignalDelivered {
-            $instance = $this->locateInstance($instanceId, $process, $key)->lockForUpdate()->firstOrFail();
-
-            $payload = $payload === null ? null : $this->toPayload($payload);
+        return DB::connection()->transaction(function () use ($signalName, $instanceId, $process, $key, $payload, $forProcessing): SignalDelivered {
+            $instance = $this->locateInstance($instanceId, $process, $key, includeInactiveById: $forProcessing)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             $existing = JournalEntry::query()
                 ->where('process_instance_id', $instance->id)
                 ->where('entry_type', EntryType::Signal)
                 ->where('step_key', $signalName)
+                ->orderBy('recorded_at')
+                ->orderBy('id')
+                ->lockForUpdate()
                 ->first();
 
-            if (! $existing) {
-                JournalEntry::query()->create([
-                    'process_instance_id' => $instance->id,
-                    'entry_type' => EntryType::Signal,
-                    'step_key' => $signalName,
-                    'payload_type' => $payload?->type(),
-                    'payload' => $payload?->jsonSerialize(),
-                ]);
+            if ($existing === null && ! $instance->active) {
+                throw (new ModelNotFoundException)->setModel(ProcessInstance::class, [$instance->id]);
             }
 
-            return new SignalDelivered(
-                $instance->toHandle(),
-                $existing ? SignalDeliveryOutcome::PreviouslyDelivered : SignalDeliveryOutcome::Delivered,
-            );
-        });
+            $payload = $payload === null ? null : $this->toPayload($payload);
+
+            if ($existing !== null) {
+                if ($forProcessing && ! $this->matchesSignalPayload($existing, $payload)) {
+                    throw new SignalConflictException("Signal [$signalName] was already recorded with a different payload.");
+                }
+
+                return new SignalDelivered($instance->toHandle(), SignalDeliveryOutcome::PreviouslyDelivered);
+            }
+
+            JournalEntry::query()->create([
+                'process_instance_id' => $instance->id,
+                'entry_type' => EntryType::Signal,
+                'step_key' => $signalName,
+                'payload_type' => $payload?->type(),
+                'payload' => $payload?->jsonSerialize(),
+            ]);
+
+            return new SignalDelivered($instance->toHandle(), SignalDeliveryOutcome::Delivered);
+        }, attempts: 3);
+    }
+
+    private function matchesSignalPayload(JournalEntry $entry, ?Payload $payload): bool
+    {
+        if ($entry->payload_type !== $payload?->type()) {
+            return false;
+        }
+
+        if ($payload === null) {
+            return $entry->payload === null;
+        }
+
+        $encoded = Json::encode($payload->jsonSerialize());
+
+        if (! is_string($encoded)) {
+            throw JsonEncodingException::forAttribute($entry, 'payload', json_last_error_msg());
+        }
+
+        // Preserve JSON objects, including empty objects and objects with numeric keys.
+        $stored = Json::decode($entry->getRawOriginal('payload'), false);
+        $submitted = Json::decode($encoded, false);
+
+        return json_encode($this->sortJsonObjectKeys($stored), JSON_THROW_ON_ERROR)
+            === json_encode($this->sortJsonObjectKeys($submitted), JSON_THROW_ON_ERROR);
+    }
+
+    private function sortJsonObjectKeys(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $properties = get_object_vars($value);
+            ksort($properties, SORT_STRING);
+
+            return (object) array_map($this->sortJsonObjectKeys(...), $properties);
+        }
+
+        return is_array($value) ? array_map($this->sortJsonObjectKeys(...), $value) : $value;
     }
 
     /**
@@ -323,8 +411,13 @@ final class Chronicle
         ?string $instanceId = null,
         ?string $process = null,
         ?string $key = null,
+        bool $includeInactiveById = false,
     ): Builder {
-        $instances = ProcessInstance::query()->where('active', true);
+        $instances = ProcessInstance::query();
+
+        if ($instanceId === null || ! $includeInactiveById) {
+            $instances->where('active', true);
+        }
 
         if ($instanceId !== null) {
             $instances->whereKey($instanceId);

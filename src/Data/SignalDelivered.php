@@ -11,6 +11,7 @@ final readonly class SignalDelivered
     public function __construct(
         public ProcessHandle $processHandle,
         public SignalDeliveryOutcome $signalDeliveryOutcome,
+        public ?ExecutionSummary $executionSummary = null,
     ) {
         //
     }

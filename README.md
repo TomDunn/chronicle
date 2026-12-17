@@ -90,7 +90,23 @@ Signal payloads accept arrays, `Payload` objects, and values supported by `Commo
 
 The scheduler picks up suspended instances waiting for a matching signal. Signals sent earlier stay available for a later `Steps::awaitSignal()` call.
 
-`Steps::awaitSignal('review', 'approval-submitted', deadline: $deadline)` accepts an optional deadline. The generator receives the deserialized `Payload` or `null` for a signal without a payload. For a timed wait, Chronicle accepts signals recorded before the deadline, even if the scheduler wakes later. If the deadline arrives first, the generator receives a `SignalTimeoutException`.
+`Steps::awaitSignal('review', 'approval-submitted', deadline: $deadline)` accepts an optional deadline. The generator receives a `SignalReceived` with the recorded timestamp and the deserialized payload, which is `null` for a signal without a payload. For a timed wait, Chronicle accepts signals recorded before the deadline, even if the scheduler wakes later. If the deadline arrives first, the generator receives a `SignalTimeoutException`.
+
+When an approval signal carries an array, annotate the received signal with its expected shape for static analysis.
+
+```php
+use Faest\Chronicle\Data\ArrayPayload;
+use Faest\Chronicle\Data\SignalReceived;
+use Faest\Chronicle\Steps;
+
+/** @var SignalReceived<ArrayPayload<array{decision: 'approve'|'reject', reason?: string}>> $signal */
+$signal = yield Steps::awaitSignal('review', 'approval-submitted');
+$decision = $signal->payload->value()['decision'];
+```
+
+For a signal sent with a registered payload class, use that class as the type argument, such as `SignalReceived<ApprovalPayload>`. These annotations describe what the process expects to receive at that `yield`.
+
+Use `Chronicle::signalOnceAndProcess()` to record a signal once per instance and name, then try to advance the process inline after commit. The returned `SignalDelivered` reports delivery and execution separately. An identical retry can still advance an eligible instance. See the [API spec](docs/signal-once-and-process.md) for the transaction and retry behavior.
 
 ### Listing process instances
 

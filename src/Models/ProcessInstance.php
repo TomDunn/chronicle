@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use LogicException;
 
 /**
  * @property string $id
@@ -73,6 +75,54 @@ class ProcessInstance extends Model
             ->ofMany(['sequence' => 'max'], function (Builder $query): void {
                 $query->whereIn('entry_type', [EntryType::Activity, EntryType::Wait, EntryType::SignalWait]);
             });
+    }
+
+    /** @param Builder<ProcessInstance> $query */
+    public function scopeReadyToResume(Builder $query): void
+    {
+        $query->where(function (Builder $query) {
+            $query->where(function (Builder $query) {
+                $query->whereNull('suspended_until')->whereNull('suspended_for_signals');
+            })
+                ->orWhere('suspended_until', '<=', now())
+                ->orWhereExists($this->matchUnconsumedSignal(...));
+        });
+    }
+
+    private function matchUnconsumedSignal(QueryBuilder $signals): void
+    {
+        $signals->selectRaw('1')
+            ->from('process_journal_entry as signals')
+            ->whereColumn('signals.process_instance_id', 'process_instance.id')
+            ->where('signals.entry_type', 'signal')
+            ->whereNull('signals.consumed_by');
+
+        $connection = $this->getConnection();
+        $driver = $connection->getDriverName();
+
+        if (str_contains($driver, 'db2')) {
+            $signals->whereRaw(<<<'SQL'
+                EXISTS (
+                    SELECT 1
+                    FROM JSON_TABLE(
+                        process_instance.suspended_for_signals,
+                        'lax $[*]' COLUMNS (signal_name VARCHAR(255) PATH 'lax $')
+                    ) AS awaited
+                    WHERE awaited.signal_name = signals.step_key
+                )
+                SQL);
+
+            return;
+        }
+
+        $signalValue = match ($driver) {
+            'sqlite' => 'signals.step_key',
+            'pgsql' => 'to_jsonb(signals.step_key)',
+            'mysql', 'mariadb' => 'JSON_QUOTE(signals.step_key)',
+            default => throw new LogicException('Unsupported database driver'),
+        };
+
+        $signals->whereJsonContains('process_instance.suspended_for_signals', $connection->raw($signalValue));
     }
 
     public function toHandle(): ProcessHandle
